@@ -30,6 +30,7 @@ public enum CommandGrammar {
         if showNumbersPhrases.contains(phrase) { return .showNumbers }
         if hideNumbersPhrases.contains(phrase) { return .hideNumbers }
         if let chord = shortcuts[phrase] { return .press(chord) }
+        if let action = parseWindow(stripTrailingPolite(words)) { return .window(action) }
 
         let rest = Array(stripTrailingPolite(words).dropFirst())
 
@@ -133,6 +134,48 @@ public enum CommandGrammar {
         if ["switch to", "go to", "bring up", "change to"].contains(two) { return 2 }
         if ["open", "launch", "start", "activate"].contains(words[0]) { return 1 }
         return nil
+    }
+
+    // MARK: - Windows
+
+    /// "maximize this window", "make it full screen", "snap left", "minimise".
+    /// Only whole phrases about the window match, so "maximize the volume" is left alone.
+    static func parseWindow(_ words: [String]) -> WindowAction? {
+        let filler: Set<String> = ["this", "the", "current", "my", "that", "it", "window", "app", "a", "to", "go",
+                                   "make", "put", "move", "please", "on", "of", "screen", "side", "half", "into", "in"]
+        let joined = " " + words.joined(separator: " ") + " "
+        let mentionsWindow = words.contains("window") || words.contains("it") || words.contains("this")
+            || words.contains("app")
+
+        if joined.contains(" full screen ") || joined.contains(" fullscreen ") {
+            let rest = words.filter { !filler.contains($0) && !["full", "fullscreen", "enter", "exit", "leave", "toggle"].contains($0) }
+            return rest.isEmpty ? .fullScreen : nil
+        }
+
+        let verb: WindowAction?
+        let core = words.filter { !filler.contains($0) }
+        switch core {
+        case ["maximize"], ["maximise"], ["zoom"], ["fill"], ["bigger"], ["enlarge"], ["expand"]:
+            verb = .maximize
+        case ["minimize"], ["minimise"]:
+            verb = .minimize
+        case ["center"], ["centre"]:
+            verb = .center
+        case ["left"], ["snap", "left"], ["tile", "left"]:
+            verb = joined.contains(" left half ") || joined.contains(" snap ") || joined.contains(" tile ")
+                || joined.contains(" move ") || joined.contains(" left side ") ? .leftHalf : nil
+        case ["right"], ["snap", "right"], ["tile", "right"]:
+            verb = joined.contains(" right half ") || joined.contains(" snap ") || joined.contains(" tile ")
+                || joined.contains(" move ") || joined.contains(" right side ") ? .rightHalf : nil
+        default:
+            verb = nil
+        }
+        guard let verb else { return nil }
+        // "zoom", "fill" and "bigger" are too vague alone: only "zoom this window" counts.
+        if verb == .maximize, !["maximize", "maximise"].contains(core.first ?? ""), !mentionsWindow {
+            return nil
+        }
+        return verb
     }
 
     // MARK: - Pieces

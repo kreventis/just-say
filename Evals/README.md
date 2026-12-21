@@ -38,7 +38,7 @@ One JSON object per line. Lines starting with `//` are comments.
 | `expect` | The correct action, below. |
 | `tags` | `grammar`, `asr-noise`, `planner`, `no-action`, `consequential`, … |
 
-Actions: `click 3`, `double-click 3`, `right-click 3`, `scroll down 3`, `open safari`, `type Exact text`, `press cmd+shift+t` (modifiers `ctrl`, `opt`, `shift`, `cmd`, `fn`, in any order), `show-numbers`, `hide-numbers`, `stop`, and `none` when the right answer is to do nothing.
+Actions: `click 3`, `double-click 3`, `right-click 3`, `scroll down 3`, `open safari`, `type Exact text`, `press cmd+shift+t` (modifiers `ctrl`, `opt`, `shift`, `cmd`, `fn`, in any order), `window maximize` (also `minimize`, `full-screen`, `left-half`, `right-half`, `center`), `show-numbers`, `hide-numbers`, `stop`, and `none` when the right answer is to do nothing.
 
 The expected action is the **first step** the user wants, before the safety gate. Whether that step then needs confirmation is the policy's job, tested separately.
 

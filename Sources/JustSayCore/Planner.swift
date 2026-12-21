@@ -185,7 +185,7 @@ public enum IntentCheck {
             return CommandGrammar.shortcuts.contains { name, shortcut in
                 shortcut == chord && Set(Text.words(name).map(Text.stem)).isSubset(of: everySpokenStem)
             }
-        case .scroll, .showNumbers, .hideNumbers, .stop:
+        case .scroll, .window, .showNumbers, .hideNumbers, .stop:
             return true
         }
     }

@@ -30,6 +30,7 @@ Nothing you say, type or see ever leaves your Mac.
 | `scroll down a lot` | Scrolls the front window |
 | `type see you at 5` | Types the text exactly as said |
 | `press command shift t` · `undo` · `copy` | Presses keys and common shortcuts |
+| `maximize this window` · `minimize` · `full screen` · `snap left` | Arranges the front window |
 | `stop` | Stops and clears everything |
 
 If Just Say isn't sure it heard you right, it asks before typing or clicking anything. Speech is recognized on your Mac only; Just Say refuses to listen rather than fall back to a server.

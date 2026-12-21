@@ -446,6 +446,9 @@ final class AppModel: ObservableObject {
         case .openApp(let name):
             let opened = try Executor.openApp(named: name)
             return "Opened \(opened)."
+        case .window(let action):
+            try Executor.window(action, processID: snapshot?.processID)
+            return "\(action.summary)."
         case .showNumbers, .hideNumbers, .stop:
             return "Done."
         }

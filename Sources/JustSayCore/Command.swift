@@ -13,6 +13,8 @@ public enum Command: Equatable, Sendable, Codable {
     case openApp(String)
     case type(String)
     case press(KeyChord)
+    /// Arranges the front window.
+    case window(WindowAction)
     case stop
 
     /// A short, human-readable description used in confirmations and the action log.
@@ -27,6 +29,7 @@ public enum Command: Equatable, Sendable, Codable {
         case .openApp(let name): return "Open \(name)"
         case .type(let text): return "Type “\(text)”"
         case .press(let chord): return "Press \(chord)"
+        case .window(let action): return action.summary
         case .stop: return "Stop"
         }
     }
@@ -53,6 +56,29 @@ public enum ElementTarget: Equatable, Sendable, Codable, CustomStringConvertible
         switch self {
         case .number(let number): return "#\(number)"
         case .label(let label): return "“\(label)”"
+        }
+    }
+}
+
+/// Things Just Say can do to the front window.
+public enum WindowAction: String, Equatable, Sendable, Codable, CaseIterable {
+    /// Fill the screen, keeping the menu bar and Dock visible.
+    case maximize
+    case minimize
+    /// Toggle macOS full screen.
+    case fullScreen = "full-screen"
+    case leftHalf = "left-half"
+    case rightHalf = "right-half"
+    case center
+
+    public var summary: String {
+        switch self {
+        case .maximize: return "Maximize window"
+        case .minimize: return "Minimize window"
+        case .fullScreen: return "Toggle full screen"
+        case .leftHalf: return "Move window to the left half"
+        case .rightHalf: return "Move window to the right half"
+        case .center: return "Center window"
         }
     }
 }

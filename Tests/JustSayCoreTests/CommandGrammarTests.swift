@@ -106,3 +106,35 @@ struct CommandGrammarTests {
         #expect(KeyChord(modifiers: [], key: "return").description == "Return")
     }
 }
+
+@Suite("Window commands")
+struct WindowCommandTests {
+    @Test("Window phrases", arguments: [
+        ("Can you maximize this window", WindowAction.maximize),
+        ("maximize", .maximize), ("maximise the window please", .maximize), ("zoom this window", .maximize),
+        ("make the window bigger", .maximize),
+        ("can you minimize this window", .minimize), ("minimise", .minimize),
+        ("make it full screen", .fullScreen), ("go full screen", .fullScreen), ("exit full screen", .fullScreen),
+        ("fullscreen", .fullScreen),
+        ("snap left", .leftHalf), ("move this window to the left half", .leftHalf), ("left half", .leftHalf),
+        ("snap right", .rightHalf), ("move it to the right side", .rightHalf),
+        ("center this window", .center), ("centre the window", .center),
+    ])
+    func phrases(utterance: String, expected: WindowAction) {
+        #expect(CommandGrammar.parse(utterance) == .window(expected))
+    }
+
+    @Test("Things that aren't about the window are left alone", arguments: [
+        "zoom", "maximize the volume", "left", "fill in the form", "make it bigger font", "full screen mode for video now please",
+    ])
+    func notWindow(utterance: String) {
+        if case .window = CommandGrammar.parse(utterance) {
+            Issue.record("\(utterance) parsed as a window command")
+        }
+    }
+
+    @Test("Window commands navigate; they never need confirmation")
+    func policy() {
+        #expect(RiskPolicy.standard.evaluate(.window(.maximize)) == .allow(.navigate))
+    }
+}

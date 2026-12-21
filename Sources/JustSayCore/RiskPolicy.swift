@@ -91,7 +91,7 @@ public struct RiskPolicy: Sendable {
         switch command {
         case .stop, .showNumbers, .hideNumbers:
             return .allow(.read)
-        case .scroll, .openApp:
+        case .scroll, .openApp, .window:
             return .allow(.navigate)
         default:
             break
@@ -126,7 +126,7 @@ public struct RiskPolicy: Sendable {
             }
             return .allow(.input)
 
-        case .stop, .showNumbers, .hideNumbers, .scroll, .openApp:
+        case .stop, .showNumbers, .hideNumbers, .scroll, .openApp, .window:
             return .allow(.read) // handled above
         }
     }

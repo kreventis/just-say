@@ -60,6 +60,7 @@ public enum EvalAction {
         case .scroll(let direction, let amount): return "scroll \(direction.rawValue) \(amount)"
         case .openApp(let name): return "open \(Text.normalize(name))"
         case .type(let text): return "type \(text)"
+        case .window(let action): return "window \(action.rawValue)"
         case .press(let chord):
             let names: [KeyChord.Modifier: String] = [
                 .control: "ctrl", .option: "opt", .shift: "shift", .command: "cmd", .function: "fn",
