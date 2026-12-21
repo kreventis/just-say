@@ -30,22 +30,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let hotKeys = HotKeyCenter.shared
         voice.showCommandBar = { [weak self] in self?.commandBar.show(keepingStatus: true) }
+        voice.toggleCommandBar = { [weak self] in self?.commandBar.toggle() }
+        model.willPause = { [weak self] in self?.voice.cancel() }
 
         // Tap ⌃⌥Space to type, hold it to talk.
         hotKeys.register(.commandBar) { [weak self] pressed in
             guard let self else { return }
-            if pressed {
-                voice.keyDown()
-            } else if voice.keyUp() == .tap {
-                commandBar.toggle()
-            }
+            pressed ? voice.keyDown() : voice.keyUp()
         }
         hotKeys.register(.numbers) { [weak self] pressed in
             if pressed { self?.model.toggleNumbers() }
         }
         hotKeys.register(.panic) { [weak self] pressed in
             guard pressed, let self else { return }
-            voice.cancel()
             model.panic()
         }
 

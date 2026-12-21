@@ -43,6 +43,8 @@ final class AppModel: ObservableObject {
     /// Set by the app delegate: hides the command bar before Just Say acts, so keystrokes
     /// and clicks land in the app the user was looking at.
     var hideCommandBar: () -> Void = {}
+    /// Set by the app delegate: silences the microphone when Just Say pauses.
+    var willPause: () -> Void = {}
 
     private var snapshot: ScreenSnapshot?
 
@@ -252,6 +254,7 @@ final class AppModel: ObservableObject {
 
     /// The panic button: cancel everything and pause until the user resumes.
     func panic() {
+        willPause()
         pending = nil
         overlay.hide()
         numbersVisible = false

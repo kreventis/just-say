@@ -61,6 +61,7 @@ public enum Executor {
             throw ExecutionError("Couldn’t create a scroll event.")
         }
         if let point { event.location = point }
+        event.flags = []
         event.post(tap: .cghidEventTap)
     }
 
@@ -140,6 +141,7 @@ public enum Executor {
             : (.leftMouseDown, .leftMouseUp)
 
         if let move = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: button) {
+            move.flags = []
             move.post(tap: .cghidEventTap)
         }
         for clickNumber in 1...max(1, count) {
@@ -148,9 +150,18 @@ public enum Executor {
                     throw ExecutionError("Couldn’t create a mouse event.")
                 }
                 event.setIntegerValueField(.mouseEventClickState, value: Int64(clickNumber))
+                // Never inherit keys the user is still holding: ⌃-click is a right-click.
+                event.flags = []
                 event.post(tap: .cghidEventTap)
             }
         }
+    }
+
+    /// True while ⌃, ⌥, ⇧ or ⌘ is physically held. Spoken commands wait for this to clear,
+    /// because people let go of a three-key shortcut unevenly.
+    public static var modifierKeysHeld: Bool {
+        let held = CGEventSource.flagsState(.combinedSessionState)
+        return !held.intersection([.maskControl, .maskAlternate, .maskShift, .maskCommand]).isEmpty
     }
 
     private static func requirePostEvents() throws {

@@ -39,7 +39,7 @@ utterance ──►│ CommandGrammar ──► recognised? ──no──► (P
 
 **A non-activating command bar.** The bar is an `NSPanel` with `.nonactivatingPanel`, so the app you're working in stays frontmost. The bar hides before any action runs, so keystrokes land where you expect.
 
-**One key: tap to type, hold to talk.** The microphone starts on key-down so the first word isn't clipped. A release within 300 ms (`TalkGesture`) throws the audio away and opens the command bar. A longer hold shows the listening pill and sends the final transcript through `AppModel.submit`, so spoken commands get exactly the same grammar, safety gate, confirmation and log as typed ones.
+**One key: tap to type, hold to talk.** The microphone starts on key-down so the first word isn't clipped. A release within 300 ms (`TalkGesture`) throws the audio away and opens the command bar. A longer hold shows the listening pill and sends the final transcript through `AppModel.submit`, so spoken commands get exactly the same grammar, safety gate, confirmation and log as typed ones. The press logic is a pure state machine, `TalkKey` in JustSayCore, so taps, holds, a key-up that never arrives (listening stops after 30 s, and on sleep), panics mid-transcription and stale results are all unit-tested. Before a spoken command acts, Just Say waits for ⌃⌥ to come up, because a still-held ⌃ would turn a click into a right-click.
 
 **Speech never leaves the Mac.** `AppleSpeechTranscriber` sets `requiresOnDeviceRecognition` and refuses to start if the on-device model for the language isn't installed, rather than falling back to Apple's servers. Recognition is biased with `contextualStrings` built by `Vocabulary` from the snapshot's labels and app names.
 
