@@ -55,11 +55,49 @@ final class AppModel: ObservableObject {
 
     /// Called when the command bar opens: like pressing the talk key, this is when Just Say
     /// takes its look at the screen, so the work is done before the user finishes.
-    func commandBarWillOpen() {
+    ///
+    /// - Parameter keepingStatus: true when voice opens the bar to show a question or a
+    ///   problem; the message and the numbered snapshot it refers to must survive.
+    func commandBarWillOpen(keepingStatus: Bool = false) {
         presentation += 1
-        if case .needsConfirmation = status {} else { status = .idle }
         refreshPermissions()
+        if keepingStatus { return }
+        if case .needsConfirmation = status {} else { status = .idle }
         if canReadScreen { snapshot = ScreenSnapshot.captureFrontmost() }
+    }
+
+    // MARK: - Voice
+
+    private var appNames: [String] = []
+    private var appNamesDate: Date = .distantPast
+
+    /// Called on talk-key down. Looks at the screen while the user is still speaking and
+    /// returns the words the recognizer should expect.
+    func prepareForSpeech() -> [String] {
+        refreshPermissions()
+        // Keep the snapshot the user is answering about (numbers on screen, a pending question).
+        if pending == nil && !numbersVisible, canReadScreen {
+            snapshot = ScreenSnapshot.captureFrontmost()
+        }
+        if Date().timeIntervalSince(appNamesDate) > 300 {
+            appNames = AppCatalog.names()
+            appNamesDate = Date()
+        }
+        return Vocabulary.build(elementLabels: snapshot?.elements.map(\.label) ?? [], appNames: appNames)
+    }
+
+    /// Key-up to final text for the last spoken command, shown in the menu so anyone can
+    /// check the latency claims on their own Mac.
+    @Published private(set) var lastSpeechLatency: String?
+
+    func noteSpeechLatency(_ milliseconds: Int, engine: String) {
+        lastSpeechLatency = "\(milliseconds) ms · \(engine)"
+    }
+
+    /// Runs what the user said. Returns true when the command was carried out (or is running).
+    @discardableResult
+    func submitSpoken(_ transcript: String, confidence: Double?) -> Bool {
+        submit(transcript, speechConfidence: .some(confidence))
     }
 
     func commandBarDidClose() {
@@ -69,27 +107,32 @@ final class AppModel: ObservableObject {
     // MARK: - Commands
 
     /// Handles one utterance. Returns true when the command bar should close.
+    ///
+    /// - Parameter speechConfidence: nil for typed commands; for spoken ones, the recognizer's
+    ///   confidence (itself nil when the engine doesn't report one).
     @discardableResult
-    func submit(_ rawUtterance: String) -> Bool {
+    func submit(_ rawUtterance: String, speechConfidence: Double?? = nil) -> Bool {
         let utterance = rawUtterance.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if let pending {
-            let answer = Text.normalize(utterance)
-            if answer.isEmpty || ["yes", "confirm", "do it", "ok", "okay", "go ahead", "yes please"].contains(answer) {
+            switch ConfirmationAnswer.classify(utterance) {
+            case .yes:
                 confirm(pending)
                 return true
-            }
-            if ["no", "cancel", "stop", "never mind", "dont"].contains(answer) {
+            case .no:
                 cancelPending()
                 return false
+            case .other:
+                cancelPending(quietly: true)
             }
-            cancelPending(quietly: true)
         }
 
         guard !utterance.isEmpty else { return false }
 
         guard let command = CommandGrammar.parse(utterance) else {
-            status = .notUnderstood("Just Say didn’t catch that. Try “show numbers”, “click 12” or “open Safari”.")
+            status = .notUnderstood(speechConfidence == nil
+                ? "Just Say didn’t catch that. Try “show numbers”, “click 12” or “open Safari”."
+                : "Heard “\(utterance)”, but that isn’t a command Just Say knows yet. Try “show numbers”, “click 12” or “open Safari”.")
             record(utterance, nil, nil, .notUnderstood)
             return false
         }
@@ -140,8 +183,11 @@ final class AppModel: ObservableObject {
             }
         }
 
-        let decision = policy.evaluate(command, target: target, focused: snapshot?.focused,
+        var decision = policy.evaluate(command, target: target, focused: snapshot?.focused,
                                        frontmostBundleID: snapshot?.bundleID)
+        if let speechConfidence {
+            decision = policy.gateSpeech(decision, heard: utterance, confidence: speechConfidence)
+        }
         switch decision {
         case .deny(let reason):
             status = .refused(reason)

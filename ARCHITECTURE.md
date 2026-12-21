@@ -1,9 +1,11 @@
 # Architecture
 
-Just Say turns an utterance into one safe action on the Mac. Every command, typed today and spoken from the next release, takes the same path:
+Just Say turns an utterance into one safe action on the Mac. Every command, spoken or typed, takes the same path:
 
 ```
-⌃⌥Space ──► snapshot the front window (Accessibility tree → numbered elements)
+⌃⌥Space down ──► snapshot the front window (Accessibility tree → numbered elements)
+             │   └─► vocabulary (labels, app names) → speech recognizer, mic already running
+⌃⌥Space up ─►│ held ≥ 300 ms: final transcript · tapped: command bar for typing
              │
 utterance ──►│ CommandGrammar ──► recognised? ──no──► (Phase 2) local planner picks an element ID
              │        │yes
@@ -23,7 +25,8 @@ utterance ──►│ CommandGrammar ──► recognised? ──no──► (P
 | --- | --- | --- |
 | `JustSayCore` | Foundation only | `Command` vocabulary, `CommandGrammar`, `ElementMatcher`, `RiskPolicy`, `ActionLog`. No UI and no system access, so it is fully unit-tested. |
 | `JustSayAX` | Core, AppKit, ApplicationServices | `ScreenSnapshot` (numbered interactive elements of the front window), `Executor` (click, type, scroll, keys, open apps), `Permissions`. |
-| `JustSayApp` | Core, AX, SwiftUI | Menu-bar app: `AppModel` (the command pipeline), command bar panel, numbered overlay, toasts, onboarding, global shortcuts. |
+| `JustSayVoice` | AVFoundation, Speech | The `Transcriber` protocol and `AppleSpeechTranscriber` (on-device `SFSpeechRecognizer`, audio streamed in while the key is held), `VoicePermissions`. |
+| `JustSayApp` | Core, AX, Voice, SwiftUI | Menu-bar app: `AppModel` (the command pipeline), command bar panel, numbered overlay, toasts, onboarding, global shortcuts. |
 | `JustSayProbe` | AX | Read-only CLI that reports permissions and what the Accessibility tree exposes. Used for roadmap experiment E3. |
 
 ## Key decisions
@@ -35,6 +38,12 @@ utterance ──►│ CommandGrammar ──► recognised? ──no──► (P
 **Element IDs, not coordinates.** Commands target `#12` or a label resolved to an element. The executor checks the element and prefers semantic actions (`AXPress`, focusing a field, opening an app) over synthetic mouse events. Raw coordinates are never used without confirmation.
 
 **A non-activating command bar.** The bar is an `NSPanel` with `.nonactivatingPanel`, so the app you're working in stays frontmost. The bar hides before any action runs, so keystrokes land where you expect.
+
+**One key: tap to type, hold to talk.** The microphone starts on key-down so the first word isn't clipped. A release within 300 ms (`TalkGesture`) throws the audio away and opens the command bar. A longer hold shows the listening pill and sends the final transcript through `AppModel.submit`, so spoken commands get exactly the same grammar, safety gate, confirmation and log as typed ones.
+
+**Speech never leaves the Mac.** `AppleSpeechTranscriber` sets `requiresOnDeviceRecognition` and refuses to start if the on-device model for the language isn't installed, rather than falling back to Apple's servers. Recognition is biased with `contextualStrings` built by `Vocabulary` from the snapshot's labels and app names.
+
+**Unsure speech is confirmed.** When the recognizer's confidence is below 0.45, `RiskPolicy.gateSpeech` turns an instant input or click into a confirmation. Looking and navigating stay instant.
 
 **Global shortcuts via Carbon `RegisterEventHotKey`.** It reports key-down and key-up (hold-to-talk needs both) and requires no Input Monitoring permission.
 
@@ -58,12 +67,12 @@ Accessibility frames and `CGEvent` both use global coordinates with the origin a
 
 ## Permissions and distribution
 
-- Accessibility (read the tree, perform AX actions) and posting events (synthetic input) are required. The microphone is needed from the voice release on.
+- Accessibility (read the tree, perform AX actions) and posting events (synthetic input) are required. Microphone and Speech Recognition are asked for on the first hold of the talk key, never at launch.
 - Accessibility APIs don't work in sandboxed apps, so Just Say ships outside the Mac App Store as a Developer ID-signed, notarized app with the Hardened Runtime.
 - macOS ties permission grants to the code signature and bundle ID (`com.kreventis.justsay`). Neither may change between releases.
 - macOS 27.3 splits control of other apps into a new "System & App Protection Override" setting. Which setting governs reading the tree is experiment E3 in the [roadmap](ROADMAP.md).
 
 ## Coming next
 
-- **Voice (Phase 1b):** push-to-talk on ⌃⌥Space through `AVAudioEngine` at 16 kHz mono, then NVIDIA Parakeet TDT via FluidAudio on the Neural Engine. Each utterance is transcribed in one pass after key-up, with vocabulary biased by on-screen labels and app names. Model weights are downloaded on first run, never committed.
+- **Parakeet (Phase 1b, second engine):** NVIDIA Parakeet TDT via FluidAudio on the Neural Engine, as a second `Transcriber`. It needs a SwiftPM dependency, so it lands once the project builds with full Xcode (the swiftc fallback in `Scripts/` can't resolve packages). Model weights are downloaded on first run, never committed. The menu shows the key-up-to-text latency of the last command for comparing engines.
 - **Planner (Phase 2):** a small local model (Qwen3.5 2B/4B with thinking off, via llama.cpp or MLX), constrained to a one-line action such as `{"a":"click","id":42}`.

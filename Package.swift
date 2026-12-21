@@ -16,8 +16,11 @@ let package = Package(
         // macOS Accessibility: reads the screen as numbered elements and performs actions.
         .target(name: "JustSayAX", dependencies: ["JustSayCore"]),
 
+        // Push-to-talk speech-to-text behind the `Transcriber` protocol. On-device only.
+        .target(name: "JustSayVoice"),
+
         // The menu-bar app: command bar, numbered overlay, onboarding, global shortcuts.
-        .executableTarget(name: "JustSayApp", dependencies: ["JustSayCore", "JustSayAX"]),
+        .executableTarget(name: "JustSayApp", dependencies: ["JustSayCore", "JustSayAX", "JustSayVoice"]),
 
         // Read-only permissions probe for roadmap experiment E3.
         .executableTarget(name: "JustSayProbe", dependencies: ["JustSayAX"]),

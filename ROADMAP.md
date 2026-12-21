@@ -5,8 +5,8 @@ Week counts are estimates for a small team. We ship the fast, safe path first, a
 | Phase | Scope | Exit criteria | Status |
 | --- | --- | --- | --- |
 | **0. De-risk** | Permission probe (E3), planner evaluation (E1), Accessibility coverage census (E4), licence audit (E11), signing and notarization in CI | Permission path known, planner chosen, licences signed off | In progress |
-| **1. Command mode** | Command bar, grammar, numbered overlay, safety gate, panic shortcut, action log, onboarding | Fixed commands run in under 300 ms with no model | **Typed commands done**; voice next |
-| **1b. Voice** | Hold-to-talk, Parakeet speech-to-text on the Neural Engine, vocabulary biasing | p50 key-up to text under 250 ms | Next |
+| **1. Command mode** | Command bar, grammar, numbered overlay, safety gate, panic shortcut, action log, onboarding | Fixed commands run in under 300 ms with no model | **Done** |
+| **1b. Voice** | Hold-to-talk, Parakeet speech-to-text on the Neural Engine, vocabulary biasing | p50 key-up to text under 250 ms | **Hold-to-talk, on-device Apple speech and vocabulary biasing done**; Parakeet engine next |
 | ◆ **Public alpha** | Open repository, notarized download, published latency benchmark | Fresh-install onboarding passes on macOS 27.3 | |
 | **2. Natural commands** | Local planner over the Accessibility tree, context pre-filled while speaking, published evaluation set | At least 90% correct on the eval set; p50 under 800 ms | |
 | **3. Multi-step and vision** | Short plans with checks after each step, OCR and vision-model fallback, community red-team of the safety gate | Vision path under 5 s; zero unconfirmed consequential actions | |

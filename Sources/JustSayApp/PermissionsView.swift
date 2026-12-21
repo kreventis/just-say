@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import JustSayAX
+import JustSayVoice
 import SwiftUI
 
 /// First-run setup. Explains each permission in plain words before macOS asks for it.
@@ -9,6 +10,19 @@ struct PermissionsView: View {
     var onDone: () -> Void
 
     private let refresh = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    @StateObject private var voice = VoiceAccess()
+
+    private var voiceGranted: Bool { voice.granted }
+
+    private func requestVoice() {
+        if VoicePermissions.microphone == .denied {
+            VoicePermissions.openMicrophoneSettings()
+        } else if VoicePermissions.speechRecognition == .denied {
+            VoicePermissions.openSpeechRecognitionSettings()
+        } else {
+            Task { _ = await VoicePermissions.request(); voice.refresh() }
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -49,10 +63,10 @@ struct PermissionsView: View {
                 Divider().padding(.leading, 52)
                 PermissionRow(
                     symbol: "mic",
-                    title: "Microphone",
-                    detail: "Coming in the next release: hold ⌃⌥Space and speak. Until then, type commands into the same bar.",
-                    granted: nil,
-                    action: nil)
+                    title: "Microphone and speech",
+                    detail: "Lets you hold ⌃⌥Space and speak. Just Say listens only while you hold the keys, and speech is recognized on this Mac.",
+                    granted: voiceGranted,
+                    action: requestVoice)
             }
             .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
@@ -70,7 +84,10 @@ struct PermissionsView: View {
         }
         .padding(28)
         .frame(width: 560)
-        .onReceive(refresh) { _ in model.refreshPermissions() }
+        .onReceive(refresh) { _ in
+            model.refreshPermissions()
+            voice.refresh()
+        }
     }
 }
 
@@ -119,6 +136,16 @@ private struct PermissionRow: View {
                 .font(.callout)
                 .foregroundStyle(.tertiary)
         }
+    }
+}
+
+/// Voice permission state for the onboarding view; polled because macOS sends no notification.
+@MainActor
+final class VoiceAccess: ObservableObject {
+    @Published private(set) var granted = VoicePermissions.allGranted
+    func refresh() {
+        let now = VoicePermissions.allGranted
+        if now != granted { granted = now }
     }
 }
 

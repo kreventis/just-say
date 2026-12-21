@@ -161,7 +161,16 @@ public enum Executor {
 }
 
 /// Finds installed apps by name.
-enum AppCatalog {
+public enum AppCatalog {
+    /// Names of installed and running apps, for speech-recognition vocabulary.
+    @MainActor
+    public static func names() -> [String] {
+        let running = NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap(\.localizedName)
+        return running + installedApps().keys.sorted()
+    }
+
     static func installedApps() -> [String: URL] {
         let fileManager = FileManager.default
         var directories = [

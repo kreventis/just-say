@@ -14,12 +14,12 @@ Nothing you say, type or see ever leaves your Mac.
 
 ---
 
-> **Status: early development (0.1, command mode).** Commands are typed into the command bar today.
-> Voice input (Parakeet speech-to-text, on the Neural Engine) is the next milestone. See the [roadmap](ROADMAP.md).
+> **Status: early development (0.2, voice command mode).** Hold to talk with Apple's on-device speech recognizer, or tap to type.
+> NVIDIA Parakeet on the Neural Engine is the next speech engine. See the [roadmap](ROADMAP.md).
 
 ## What it does
 
-Press **⌃⌥Space** anywhere, then say (or, for now, type) what you want:
+**Hold ⌃⌥Space** anywhere and say what you want, then let go. **Tap** it instead to type the command.
 
 | Say | Just Say |
 | --- | --- |
@@ -31,6 +31,8 @@ Press **⌃⌥Space** anywhere, then say (or, for now, type) what you want:
 | `type see you at 5` | Types the text exactly as said |
 | `press command shift t` · `undo` · `copy` | Presses keys and common shortcuts |
 | `stop` | Stops and clears everything |
+
+If Just Say isn't sure it heard you right, it asks before typing or clicking anything. Speech is recognized on your Mac only; Just Say refuses to listen rather than fall back to a server.
 
 **⌃⌥N** toggles the numbers. **⌃⌥Esc** is the panic button: it cancels everything and pauses Just Say until you resume.
 
@@ -71,7 +73,8 @@ JUSTSAY_SIGN_IDENTITY="Apple Development: …" Scripts/bundle.sh
 Sources/
   JustSayCore/    Pure Swift: command grammar, element matching, safety policy, action log (unit-tested)
   JustSayAX/      macOS Accessibility: numbered screen snapshots, clicking, typing, scrolling, permissions
-  JustSayApp/     The menu-bar app: command bar, numbered overlay, onboarding, global shortcuts
+  JustSayVoice/   Push-to-talk speech-to-text behind a Transcriber protocol (on-device only)
+  JustSayApp/     The menu-bar app: command bar, hold-to-talk, numbered overlay, onboarding
   JustSayProbe/   Read-only permissions probe
 Tests/            Swift Testing suites for JustSayCore
 Scripts/          build, test and bundle scripts

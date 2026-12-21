@@ -17,20 +17,22 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>2</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>15.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Just Say can ask apps to do things for you, such as opening a document, when you say so.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Kreventis and Just Say contributors. Apache License 2.0.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Just Say listens only while you hold the talk shortcut, and turns your voice into commands on this Mac. Audio never leaves your Mac.</string>
-	<key>NSAppleEventsUsageDescription</key>
-	<string>Just Say can ask apps to do things for you, such as opening a document, when you say so.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Just Say turns what you say into commands using speech recognition that runs on this Mac. Audio is never sent to Apple or anyone else.</string>
 </dict>
 </plist>

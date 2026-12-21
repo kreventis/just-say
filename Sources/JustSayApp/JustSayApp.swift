@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     private(set) lazy var commandBar = CommandBarController(model: model)
     private(set) lazy var permissions = PermissionsWindowController(model: model)
+    private(set) lazy var voice = VoiceController(model: model)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // No Dock icon, even when run outside an app bundle during development.
@@ -28,14 +29,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.hideCommandBar = { [weak self] in self?.commandBar.hide() }
 
         let hotKeys = HotKeyCenter.shared
+        voice.showCommandBar = { [weak self] in self?.commandBar.show(keepingStatus: true) }
+
+        // Tap ⌃⌥Space to type, hold it to talk.
         hotKeys.register(.commandBar) { [weak self] pressed in
-            if pressed { self?.commandBar.toggle() }
+            guard let self else { return }
+            if pressed {
+                voice.keyDown()
+            } else if voice.keyUp() == .tap {
+                commandBar.toggle()
+            }
         }
         hotKeys.register(.numbers) { [weak self] pressed in
             if pressed { self?.model.toggleNumbers() }
         }
         hotKeys.register(.panic) { [weak self] pressed in
-            if pressed { self?.model.panic() }
+            guard pressed, let self else { return }
+            voice.cancel()
+            model.panic()
         }
 
         if !model.hasAllPermissions {
@@ -58,6 +69,7 @@ private struct MenuContent: View {
     let delegate: AppDelegate
 
     var body: some View {
+        Text("Hold ⌃⌥Space to talk, tap it to type")
         Button("Open Command Bar") { delegate.commandBar.show() }
             .keyboardShortcut(.space, modifiers: [.control, .option])
         Button(model.numbersVisible ? "Hide Numbers" : "Show Numbers") { model.toggleNumbers() }
@@ -71,6 +83,9 @@ private struct MenuContent: View {
         Divider()
 
         Button(model.hasAllPermissions ? "Permissions…" : "Finish Setup…") { delegate.permissions.show() }
+        if let latency = model.lastSpeechLatency {
+            Text("Last speech: \(latency)")
+        }
         Button("Show Action Log") {
             NSWorkspace.shared.activateFileViewerSelecting([ActionLog.defaultURL])
         }

@@ -26,3 +26,4 @@ reports/
 
 # macOS
 .DS_Store
+.skillmesh/context.md

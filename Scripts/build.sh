@@ -21,9 +21,11 @@ if [ "$CONFIG" = "release" ]; then OPT=(-O -whole-module-optimization); else OPT
 
 build_library JustSayCore "$OUT" "${OPT[@]}"
 build_library JustSayAX "$OUT" "${OPT[@]}" -lJustSayCore
+build_library JustSayVoice "$OUT" "${OPT[@]}"
 
 swiftc "${SWIFT_FLAGS[@]}" "${OPT[@]}" -module-name JustSayApp \
-  -I "$OUT" -L "$OUT" -lJustSayCore -lJustSayAX \
+  -I "$OUT" -L "$OUT" -lJustSayCore -lJustSayAX -lJustSayVoice \
+  -framework Speech -framework AVFoundation \
   Sources/JustSayApp/*.swift -o "$OUT/JustSay"
 
 # The probe is a script-style main.swift, so it must not be parsed as a library.

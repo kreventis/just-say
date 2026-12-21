@@ -22,8 +22,9 @@ final class CommandBarController {
         isVisible ? hide() : show()
     }
 
-    func show() {
-        model.commandBarWillOpen()
+    /// - Parameter keepingStatus: true when a spoken command opens the bar to show its result.
+    func show(keepingStatus: Bool = false) {
+        model.commandBarWillOpen(keepingStatus: keepingStatus)
         position()
         panel.makeKeyAndOrderFront(nil)
     }
