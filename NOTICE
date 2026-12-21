@@ -1,0 +1,15 @@
+Just Say
+Copyright 2026 Kreventis and Just Say contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party components
+----------------------
+
+No third-party code or model weights are bundled in this release.
+
+Planned downloads (fetched at first run, not stored in this repository), each shown
+to the user with its licence before download:
+
+- NVIDIA Parakeet TDT 0.6B speech-to-text model, licensed under CC-BY-4.0.
+  Attribution: NVIDIA Corporation. https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3

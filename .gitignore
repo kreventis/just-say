@@ -1,0 +1,28 @@
+# Build output
+.build/
+dist/
+*.xcodeproj/
+.swiftpm/
+DerivedData/
+
+# Models are downloaded at first run, never committed
+Models/
+*.gguf
+*.mlmodelc/
+*.mlpackage/
+*.safetensors
+
+# Signing material
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+
+# Local tooling and private research
+.skillmesh/
+.claude/
+research_notes/
+reports/
+
+# macOS
+.DS_Store

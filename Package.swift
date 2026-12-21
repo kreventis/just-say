@@ -1,0 +1,27 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "JustSay",
+    platforms: [.macOS(.v15)],
+    products: [
+        .executable(name: "JustSay", targets: ["JustSayApp"]),
+        .executable(name: "justsay-probe", targets: ["JustSayProbe"]),
+    ],
+    targets: [
+        // Pure Swift: command grammar, element matching, safety policy, action log.
+        // No AppKit, fully unit-tested. Start here if you're new to the codebase.
+        .target(name: "JustSayCore"),
+
+        // macOS Accessibility: reads the screen as numbered elements and performs actions.
+        .target(name: "JustSayAX", dependencies: ["JustSayCore"]),
+
+        // The menu-bar app: command bar, numbered overlay, onboarding, global shortcuts.
+        .executableTarget(name: "JustSayApp", dependencies: ["JustSayCore", "JustSayAX"]),
+
+        // Read-only permissions probe for roadmap experiment E3.
+        .executableTarget(name: "JustSayProbe", dependencies: ["JustSayAX"]),
+
+        .testTarget(name: "JustSayCoreTests", dependencies: ["JustSayCore"]),
+    ]
+)

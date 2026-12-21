@@ -1,0 +1,43 @@
+name: Bug report
+description: Something didn't work the way you expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report this. Please don't include passwords or private content from your screen.
+  - type: input
+    id: command
+    attributes:
+      label: What did you say or type?
+      placeholder: click Send
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Which app was in front?
+      placeholder: Mail 17.0
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "27.2.1"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Just Say version
+      placeholder: "0.1.0"
+  - type: textarea
+    id: probe
+    attributes:
+      label: Probe output (optional)
+      description: Output of `"/Applications/Just Say.app/Contents/MacOS/justsay-probe"` with the problem app in front.
+      render: text

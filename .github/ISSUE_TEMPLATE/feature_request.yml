@@ -1,0 +1,24 @@
+name: Feature idea
+description: Suggest a command, an improvement or a new capability.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task in your own words, before any solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to say, and what should happen?
+      placeholder: "“reply all” → opens a reply-all draft in Mail"
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Could this action be hard to undo?
+      options:
+        - "No"
+        - "Yes: it sends, deletes, pays or submits something"
+        - Not sure
