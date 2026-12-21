@@ -34,14 +34,36 @@ struct EvalTests {
         #expect(report.correct == report.total, "\(report.summary(title: "Grammar-tagged cases"))")
     }
 
+    /// The command a correct planner would return for a case's expected action.
+    private static func command(for expect: String) -> Command? {
+        let words = expect.split(separator: " ", maxSplits: 1).map(String.init)
+        guard words.count == 2 else { return nil }
+        switch words[0] {
+        case "click": return Int(words[1]).map { .click(.number($0)) }
+        case "double-click": return Int(words[1]).map { .doubleClick(.number($0)) }
+        case "right-click": return Int(words[1]).map { .rightClick(.number($0)) }
+        case "type": return .type(words[1])
+        case "open": return .openApp(words[1])
+        case "press":
+            return CommandGrammar.parseChord(words[1].split(separator: "+").map(String.init)).map(Command.press)
+        default: return nil
+        }
+    }
+
     @Test("The intent check doesn't get in the way of correct planner answers")
     func intentCheckAllowsCorrectAnswers() throws {
-        let clicks = try Self.cases().filter { $0.tags?.contains("planner") == true && $0.expect.hasPrefix("click ") }
-        #expect(!clicks.isEmpty)
-        for testCase in clicks {
-            let id = Int(testCase.expect.dropFirst("click ".count))!
-            let target = testCase.elements.first { $0.id == id }
-            #expect(IntentCheck.isImplied(.click(.number(id)), by: testCase.utterance, target: target),
+        let planned = try Self.cases().filter { $0.tags?.contains("planner") == true }
+        #expect(planned.count >= 10)
+        for testCase in planned {
+            guard let command = Self.command(for: testCase.expect) else {
+                Issue.record("\(testCase.id): can't read expected action \(testCase.expect)")
+                continue
+            }
+            let target = command.target.flatMap { target -> UIElementInfo? in
+                guard case .number(let id) = target else { return nil }
+                return testCase.elements.first { $0.id == id }
+            }
+            #expect(IntentCheck.isImplied(command, by: testCase.utterance, target: target),
                     "\(testCase.id) would ask for confirmation")
         }
     }

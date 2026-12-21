@@ -84,7 +84,9 @@ public enum CommandGrammar {
         "hide numbers", "hide the numbers", "clear numbers", "hide labels", "hide hints", "no numbers",
     ]
 
-    private static let shortcuts: [String: KeyChord] = [
+    /// Spoken names for common shortcuts. Public so the planner's intent check can tell
+    /// whether "close this tab" really asked for ⌘W.
+    public static let shortcuts: [String: KeyChord] = [
         "undo": KeyChord(modifiers: [.command], key: "z"),
         "redo": KeyChord(modifiers: [.command, .shift], key: "z"),
         "copy": KeyChord(modifiers: [.command], key: "c"),

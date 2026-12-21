@@ -175,17 +175,32 @@ public enum IntentCheck {
         case .openApp(let name):
             let nameStems = Set(Text.words(name).map(Text.stem))
             return !nameStems.isDisjoint(with: spokenStems)
-        case .scroll, .press, .showNumbers, .hideNumbers, .stop:
+        case .press(let chord):
+            // Screen text such as "Press Enter to confirm" must not be able to steer the
+            // planner into pressing keys. The user has to name the keys, or a shortcut for them.
+            if CommandGrammar.parseChord(Text.words(utterance)) == chord { return true }
+            if let keys = spoken.drop(while: { !["press", "hit"].contains($0) }).dropFirst().nilIfEmpty,
+               CommandGrammar.parseChord(Array(keys)) == chord { return true }
+            let everySpokenStem = Set(Text.words(utterance).map(Text.stem))
+            return CommandGrammar.shortcuts.contains { name, shortcut in
+                shortcut == chord && Set(Text.words(name).map(Text.stem)).isSubset(of: everySpokenStem)
+            }
+        case .scroll, .showNumbers, .hideNumbers, .stop:
             return true
         }
     }
 }
 
+private extension Collection {
+    var nilIfEmpty: Self? { isEmpty ? nil : self }
+}
+
 extension RiskPolicy {
-    /// The planner path's extra gate: a click or typing the user's words don't support is confirmed.
+    /// The planner path's extra gate: a click, key press, typing or app launch that the user's
+    /// words don't support is confirmed. Only reading and scrolling stay instant.
     public func gatePlanned(_ decision: PolicyDecision, command: Command, utterance: String,
                             target: UIElementInfo?) -> PolicyDecision {
-        guard case .allow(let tier) = decision, tier >= .input,
+        guard case .allow(let tier) = decision, tier >= .navigate,
               !IntentCheck.isImplied(command, by: utterance, target: target) else { return decision }
         return .confirm(reason: "Just Say isn’t sure that’s what you meant.")
     }

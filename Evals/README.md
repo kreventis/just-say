@@ -1,6 +1,8 @@
 # Command eval set
 
-`commands.jsonl` is roadmap experiment **E1**: a shared yardstick for every way Just Say turns words into an action, from today's grammar to the Phase 2 planner. It's also one of the project's open assets; contributions are very welcome.
+`commands.jsonl` is the harness for roadmap experiment **E1**: a shared yardstick for every way Just Say turns words into an action, from today's grammar to the Phase 2 planner. It's also one of the project's open assets; contributions are very welcome.
+
+The current 60 cases are a **seed set**, written by the maintainers alongside the grammar. The fast path passing them is a regression check, not evidence of real-world accuracy. Real numbers need real recorded utterances from many people, which is where contributions help most.
 
 ## Run it
 

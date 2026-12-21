@@ -121,6 +121,22 @@ struct IntentCheckTests {
         #expect(!IntentCheck.isImplied(.type("my password is hunter2"), by: "reply on my way", target: nil))
     }
 
+    @Test("Keys must be named by the user, or by a shortcut they said", arguments: [
+        ("press enter", KeyChord(modifiers: [], key: "return"), true),
+        ("could you hit command w", KeyChord(modifiers: [.command], key: "w"), true),
+        ("close this tab", KeyChord(modifiers: [.command], key: "w"), true),
+        ("refresh the page", KeyChord(modifiers: [.command], key: "r"), true),
+        ("make a new tab", KeyChord(modifiers: [.command], key: "t"), true),
+        // Screen text saying "Press Enter to confirm" while the user asked for something else.
+        ("reply to this", KeyChord(modifiers: [], key: "return"), false),
+        ("reply to this", KeyChord(modifiers: [.command], key: "return"), false),
+        ("open the newsletter", KeyChord(modifiers: [.command], key: "q"), false),
+        ("close this tab", KeyChord(modifiers: [.command], key: "q"), false),
+    ])
+    func keys(utterance: String, chord: KeyChord, implied: Bool) {
+        #expect(IntentCheck.isImplied(.press(chord), by: utterance, target: nil) == implied)
+    }
+
     @Test("Unsupported planned actions are confirmed, supported ones are not")
     func gate() {
         let policy = RiskPolicy.standard
@@ -134,6 +150,15 @@ struct IntentCheckTests {
                                    utterance: "archive this", target: screen[0]) == .allow(.input))
         #expect(policy.gatePlanned(.allow(.navigate), command: .scroll(.down, amount: 3),
                                    utterance: "show me more", target: nil) == .allow(.navigate))
+        // Opening an app the user never named is confirmed too.
+        let launch = policy.gatePlanned(.allow(.navigate), command: .openApp("Terminal"),
+                                        utterance: "reply to this", target: nil)
+        guard case .confirm = launch else {
+            Issue.record("expected confirmation, got \(launch)")
+            return
+        }
+        #expect(policy.gatePlanned(.allow(.navigate), command: .openApp("Notes"),
+                                   utterance: "take me to my notes", target: nil) == .allow(.navigate))
     }
 }
 
