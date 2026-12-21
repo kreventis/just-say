@@ -51,6 +51,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             permissions.show()
         }
     }
+
+    /// Opening Just Say again (Finder, Spotlight, `open`) shows a window, because the menu bar
+    /// icon can be hidden behind the notch or by System Settings › Menu Bar.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        model.refreshPermissions()
+        if model.hasAllPermissions {
+            commandBar.show()
+        } else {
+            permissions.show()
+        }
+        return false
+    }
 }
 
 private struct MenuBarIcon: View {
