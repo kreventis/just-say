@@ -78,3 +78,21 @@ struct VoiceTests {
         #expect(policy.gateSpeech(.deny(reason: "x"), heard: "x", confidence: 0.1) == .deny(reason: "x"))
     }
 }
+
+@Suite("Stemming")
+struct StemmingTests {
+    @Test("Spoken word endings still match labels", arguments: [
+        ("replied", "reply"), ("archives", "archive"), ("saved", "save"),
+        ("sending", "send"), ("replies", "reply"), ("deleted", "delete"),
+    ])
+    func sameStem(spoken: String, label: String) {
+        #expect(Text.stem(spoken) == Text.stem(label))
+    }
+
+    @Test("Short words and double s are left alone")
+    func untouched() {
+        #expect(Text.stem("is") == "is")
+        #expect(Text.stem("address") == "address")
+        #expect(Text.stem("bus") == "bus")
+    }
+}

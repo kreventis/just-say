@@ -18,7 +18,7 @@ Week counts are estimates for a small team. We ship the fast, safe path first, a
 
 | # | Question | Decides |
 | --- | --- | --- |
-| E1 | How accurate is a small planner with thinking off, on 300–500 real and speech-to-text-noised commands? | Planner choice |
+| E1 | How accurate is a small planner with thinking off, on 300–500 real and speech-to-text-noised commands? Harness and first 60 cases in [`Evals/`](Evals/README.md); the grammar baseline gets 80%, defers 20% and is never wrong. | Planner choice |
 | E2 | Does the speech model on the Neural Engine slow down while the planner runs on the GPU? | Whether we can pipeline the two |
 | E3 | On a fresh macOS 27.3 install, which permission allows reading the Accessibility tree, `AXPress` and posting events? (`justsay-probe`) | Onboarding design |
 | E4 | How many actionable elements do the 30 most-used apps expose, with and without the Electron and Chromium flags? | Share of commands the fast paths cover |
@@ -27,6 +27,7 @@ Week counts are estimates for a small team. We ship the fast, safe path first, a
 
 ## Good first issues
 
+- Add eval cases from real misfires to `Evals/commands.jsonl` (see `Evals/README.md`).
 - Add more spoken shortcuts to `CommandGrammar.shortcuts`, with tests.
 - Support "click the third link"-style ordinals in `NumberWords`.
 - Make the protected-apps list editable in a Settings window.

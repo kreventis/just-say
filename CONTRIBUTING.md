@@ -6,6 +6,7 @@ Thanks for helping. Whether this is your first open-source contribution or your 
 
 - **Try it and report what breaks.** Which app, which command, what happened. Bug reports with steps to reproduce are gold.
 - **Pick a `good first issue`.** They are small, well-scoped and usually live in `JustSayCore`, which needs no permissions to work on.
+- **Grow the eval set.** Add a line to `Evals/commands.jsonl` for anything Just Say mis-heard or mis-clicked. No Swift needed; see `Evals/README.md`.
 - **Improve the docs.** If something confused you, it will confuse the next person too.
 - **Propose a feature.** Open an issue first so we can agree on the shape before you write code.
 

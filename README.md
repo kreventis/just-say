@@ -76,7 +76,9 @@ Sources/
   JustSayVoice/   Push-to-talk speech-to-text behind a Transcriber protocol (on-device only)
   JustSayApp/     The menu-bar app: command bar, hold-to-talk, numbered overlay, onboarding
   JustSayProbe/   Read-only permissions probe
+  JustSayEval/    Scores the grammar (later the planner) on the eval set
 Tests/            Swift Testing suites for JustSayCore
+Evals/            Command eval set (JSON Lines) scored by justsay-eval
 Scripts/          build, test and bundle scripts
 ```
 

@@ -11,6 +11,7 @@ CONFIG="${1:-debug}"
 if swiftpm_works; then
   swift build -c "$CONFIG" --product JustSay
   swift build -c "$CONFIG" --product justsay-probe
+  swift build -c "$CONFIG" --product justsay-eval
   echo "$(swift build -c "$CONFIG" --show-bin-path)"
   exit 0
 fi
@@ -32,5 +33,9 @@ swiftc "${SWIFT_FLAGS[@]}" "${OPT[@]}" -module-name JustSayApp \
 swiftc -swift-version 6 -target "$TARGET" "${OPT[@]}" -module-name JustSayProbe \
   -I "$OUT" -L "$OUT" -lJustSayCore -lJustSayAX \
   Sources/JustSayProbe/main.swift -o "$OUT/justsay-probe"
+
+swiftc -swift-version 6 -target "$TARGET" "${OPT[@]}" -module-name JustSayEval \
+  -I "$OUT" -L "$OUT" -lJustSayCore \
+  Sources/JustSayEval/main.swift -o "$OUT/justsay-eval"
 
 echo "$OUT"

@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .executable(name: "JustSay", targets: ["JustSayApp"]),
         .executable(name: "justsay-probe", targets: ["JustSayProbe"]),
+        .executable(name: "justsay-eval", targets: ["JustSayEval"]),
     ],
     targets: [
         // Pure Swift: command grammar, element matching, safety policy, action log.
@@ -24,6 +25,9 @@ let package = Package(
 
         // Read-only permissions probe for roadmap experiment E3.
         .executableTarget(name: "JustSayProbe", dependencies: ["JustSayAX"]),
+
+        // Scores the command grammar (and, from Phase 2, the planner) on Evals/commands.jsonl.
+        .executableTarget(name: "JustSayEval", dependencies: ["JustSayCore"]),
 
         .testTarget(name: "JustSayCoreTests", dependencies: ["JustSayCore"]),
     ]

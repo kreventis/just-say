@@ -22,6 +22,19 @@ public enum Text {
         normalize(string).split(separator: " ").map(String.init)
     }
 
+    /// A deliberately small English stemmer for matching spoken words to labels. Both sides
+    /// are stemmed, so stems only need to agree, not be real words:
+    /// "replied"/"reply" → "reply", "archives"/"archive" → "archiv", "saved"/"save" → "sav".
+    public static func stem(_ word: String) -> String {
+        func drop(_ suffix: String, adding replacement: String = "") -> String? {
+            guard word.hasSuffix(suffix), word.count - suffix.count >= 3 else { return nil }
+            return String(word.dropLast(suffix.count)) + replacement
+        }
+        let base = drop("ied", adding: "y") ?? drop("ies", adding: "y")
+            ?? drop("ing") ?? drop("ed") ?? (word.hasSuffix("ss") ? nil : drop("s")) ?? word
+        return base.count > 3 && base.hasSuffix("e") ? String(base.dropLast()) : base
+    }
+
     /// Levenshtein edit distance between two strings, by Unicode character.
     public static func editDistance(_ lhs: String, _ rhs: String) -> Int {
         let a = Array(lhs), b = Array(rhs)
@@ -54,6 +67,10 @@ public enum Text {
         if labelWords.starts(with: queryWords) { return 0.9 }
         let labelSet = Set(labelWords)
         if queryWords.allSatisfy(labelSet.contains) { return 0.8 }
+        // Recognizers often get the word right and the ending wrong: "replied" for "Reply".
+        let queryStems = queryWords.map(stem), labelStems = labelWords.map(stem)
+        if queryStems == labelStems { return 0.85 }
+        if labelStems.starts(with: queryStems) { return 0.75 }
 
         let querySet = Set(queryWords)
         let overlap = Double(querySet.intersection(labelSet).count) / Double(querySet.union(labelSet).count)

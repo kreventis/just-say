@@ -19,3 +19,5 @@ jobs:
         run: swift build --product JustSay
       - name: Test
         run: swift test
+      - name: Command eval (the fast path must never act wrongly)
+        run: swift run justsay-eval
