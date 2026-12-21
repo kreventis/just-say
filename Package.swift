@@ -21,10 +21,10 @@ let package = Package(
         .target(name: "JustSayVoice"),
 
         // The menu-bar app: command bar, numbered overlay, onboarding, global shortcuts.
-        .executableTarget(name: "JustSayApp", dependencies: ["JustSayCore", "JustSayAX", "JustSayVoice"]),
+        .executableTarget(name: "JustSayApp", dependencies: ["JustSayCore", "JustSayAX", "JustSayVoice", "JustSayPlanner"]),
 
         // Read-only permissions probe for roadmap experiment E3.
-        .executableTarget(name: "JustSayProbe", dependencies: ["JustSayAX"]),
+        .executableTarget(name: "JustSayProbe", dependencies: ["JustSayAX", "JustSayPlanner"]),
 
         // Local planner backends (llama.cpp server today). Loopback only.
         .target(name: "JustSayPlanner", dependencies: ["JustSayCore"]),

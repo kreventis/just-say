@@ -153,6 +153,8 @@ struct CommandBarView: View {
             draft.text = ""
         } else if model.pending == nil, case .notUnderstood = model.status {
             // Keep the text so it can be corrected.
+        } else if case .thinking = model.status {
+            // Keep it visible while the planner works.
         } else {
             draft.text = ""
         }
@@ -204,7 +206,7 @@ private struct StatusRow: View {
         switch model.status {
         case .idle: return ""
         case .done(let text), .needsConfirmation(let text), .refused(let text),
-             .notUnderstood(let text), .failed(let text):
+             .notUnderstood(let text), .failed(let text), .thinking(let text):
             return text
         }
     }
@@ -216,6 +218,7 @@ private struct StatusRow: View {
         case .refused: return "hand.raised.fill"
         case .notUnderstood: return "questionmark.circle.fill"
         case .failed: return "xmark.octagon.fill"
+        case .thinking: return "sparkles"
         }
     }
 
@@ -224,7 +227,7 @@ private struct StatusRow: View {
         case .idle, .done: return .green
         case .needsConfirmation: return .orange
         case .refused, .failed: return .red
-        case .notUnderstood: return .secondary
+        case .notUnderstood, .thinking: return .secondary
         }
     }
 }

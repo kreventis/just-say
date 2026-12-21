@@ -32,6 +32,12 @@
 	<string>Copyright © 2026 Kreventis and Just Say contributors. Apache License 2.0.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Just Say listens only while you hold the talk shortcut, and turns your voice into commands on this Mac. Audio never leaves your Mac.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- Lets the optional planner reach a model server on this Mac (loopback only, enforced in code). -->
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Just Say turns what you say into commands using speech recognition that runs on this Mac. Audio is never sent to Apple or anyone else.</string>
 </dict>

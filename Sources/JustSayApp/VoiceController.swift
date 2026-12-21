@@ -49,6 +49,7 @@ final class VoiceController: ObservableObject {
     func keyDown() {
         let wasIdle = key.phase == .idle
         if wasIdle {
+            model.cancelPlanning()
             pressStart = .now
             startError = nil
             level = 0
@@ -190,6 +191,9 @@ final class VoiceController: ObservableObject {
 
         if model.submitSpoken(transcript, confidence: result.confidence) {
             model.toast.show("“\(transcript)”", symbol: "waveform", tone: .success)
+        } else if case .thinking = model.status {
+            // The planner answers in the background and asks for attention only if needed.
+            model.toast.show("“\(transcript)”…", symbol: "sparkles", tone: .neutral)
         } else {
             showCommandBar()
         }

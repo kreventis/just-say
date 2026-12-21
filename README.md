@@ -34,6 +34,8 @@ Nothing you say, type or see ever leaves your Mac.
 
 If Just Say isn't sure it heard you right, it asks before typing or clicking anything. Speech is recognized on your Mac only; Just Say refuses to listen rather than fall back to a server.
 
+Requests the built-in commands don't cover can go to an optional local model (Phase 2, opt-in, see [ARCHITECTURE.md](ARCHITECTURE.md#coming-next)).
+
 **⌃⌥N** toggles the numbers. **⌃⌥Esc** is the panic button: it cancels everything and pauses Just Say until you resume.
 
 ## Principles

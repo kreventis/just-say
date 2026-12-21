@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import JustSayAX
 import JustSayCore
+import JustSayPlanner
 
 /// The app's state and the single path every command takes:
 /// understand → resolve → safety gate → (confirm) → act → log.
@@ -15,6 +16,8 @@ final class AppModel: ObservableObject {
         case refused(String)
         case notUnderstood(String)
         case failed(String)
+        /// The local planner is working out what the request means.
+        case thinking(String)
     }
 
     struct PendingAction {
@@ -22,6 +25,8 @@ final class AppModel: ObservableObject {
         let command: Command
         let target: UIElementInfo?
         let snapshot: ScreenSnapshot?
+        /// The planner's answer, when it proposed this action.
+        var detail: String? = nil
     }
 
     @Published private(set) var status: Status = .idle
@@ -45,6 +50,24 @@ final class AppModel: ObservableObject {
     var hideCommandBar: () -> Void = {}
     /// Set by the app delegate: silences the microphone when Just Say pauses.
     var willPause: () -> Void = {}
+    /// Set by the app delegate: shows the command bar when a background step (the planner)
+    /// ends with a question or a problem the user needs to see.
+    var requestAttention: () -> Void = {}
+
+    /// The optional local planner for requests the grammar doesn't know. Off unless a loopback
+    /// URL is set: `defaults write com.kreventis.justsay PlannerURL http://127.0.0.1:8080`
+    let planner: LlamaServerBackend? = AppModel.configuredPlanner()
+    private var planTask: Task<Void, Never>?
+    private var planGeneration = 0
+
+    private static func configuredPlanner() -> LlamaServerBackend? {
+        guard let string = UserDefaults.standard.string(forKey: "PlannerURL"),
+              let url = URL(string: string),
+              var backend = try? LlamaServerBackend(baseURL: url) else { return nil }
+        // Voice can't wait long; past this the request is dropped, never acted on late.
+        backend.timeout = 3
+        return backend
+    }
 
     private var snapshot: ScreenSnapshot?
 
@@ -115,6 +138,7 @@ final class AppModel: ObservableObject {
     @discardableResult
     func submit(_ rawUtterance: String, speechConfidence: Double?? = nil) -> Bool {
         let utterance = rawUtterance.trimmingCharacters(in: .whitespacesAndNewlines)
+        cancelPlanning()
 
         if let pending {
             switch ConfirmationAnswer.classify(utterance) {
@@ -132,6 +156,10 @@ final class AppModel: ObservableObject {
         guard !utterance.isEmpty else { return false }
 
         guard let command = CommandGrammar.parse(utterance) else {
+            if let planner, !isPaused, canReadScreen {
+                startPlanning(utterance, speechConfidence: speechConfidence, using: planner)
+                return false
+            }
             status = .notUnderstood(speechConfidence == nil
                 ? "Just Say didn’t catch that. Try “show numbers”, “click 12” or “open Safari”."
                 : "Heard “\(utterance)”, but that isn’t a command Just Say knows yet. Try “show numbers”, “click 12” or “open Safari”.")
@@ -155,6 +183,18 @@ final class AppModel: ObservableObject {
             break
         }
 
+        return run(command, utterance: utterance, speechConfidence: speechConfidence,
+                   snapshot: self.snapshot, planned: nil)
+    }
+
+    /// Everything after understanding: resolve the target, apply the safety gates, then ask,
+    /// refuse or act. Typed, spoken and planned commands all end up here.
+    ///
+    /// - Parameters:
+    ///   - snapshot: the screen the command refers to; captured now if nil.
+    ///   - planned: the planner's raw answer when the command came from the planner.
+    private func run(_ command: Command, utterance: String, speechConfidence: Double??,
+                     snapshot pinned: ScreenSnapshot?, planned: String?) -> Bool {
         guard !isPaused else {
             status = .refused("Just Say is paused. Resume it from the menu bar to continue.")
             record(utterance, command, nil, .paused)
@@ -163,12 +203,13 @@ final class AppModel: ObservableObject {
 
         // Resolve the on-screen target, if the command has one.
         var target: UIElementInfo?
+        var snapshot = pinned
         if let wanted = command.target {
             guard canReadScreen else {
                 status = .refused("Just Say needs permission to read the screen. Open Permissions from the menu bar.")
                 return false
             }
-            let snapshot = self.snapshot ?? ScreenSnapshot.captureFrontmost()
+            snapshot = snapshot ?? ScreenSnapshot.captureFrontmost()
             self.snapshot = snapshot
             switch ElementMatcher.resolve(wanted, in: snapshot?.elements ?? []) {
             case .match(let element):
@@ -190,20 +231,87 @@ final class AppModel: ObservableObject {
         if let speechConfidence {
             decision = policy.gateSpeech(decision, heard: utterance, confidence: speechConfidence)
         }
+        if planned != nil {
+            decision = policy.gatePlanned(decision, command: command, utterance: utterance, target: target)
+        }
         switch decision {
         case .deny(let reason):
             status = .refused(reason)
-            record(utterance, command, decision, .denied, target: target)
+            record(utterance, command, decision, .denied, target: target, detail: planned)
             return false
         case .confirm(let reason):
-            pending = PendingAction(utterance: utterance, command: command, target: target, snapshot: snapshot)
+            pending = PendingAction(utterance: utterance, command: command, target: target, snapshot: snapshot,
+                                    detail: planned)
             status = .needsConfirmation("\(reason) \(command.summary)?")
             if let target { overlay.show([target], highlighting: [target.id]) }
             return false
         case .allow:
-            perform(command, target: target, snapshot: snapshot, utterance: utterance, decision: decision)
+            perform(command, target: target, snapshot: snapshot, utterance: utterance, decision: decision,
+                    detail: planned)
             return true
         }
+    }
+
+    // MARK: - Planner
+
+    /// Asks the local planner what an unrecognised request means. The answer is resolved
+    /// against the snapshot the prompt described, never a newer one, and dropped if anything
+    /// newer happened in the meantime (another command, a cancel, a pause).
+    private func startPlanning(_ utterance: String, speechConfidence: Double??, using planner: LlamaServerBackend) {
+        let pinned = snapshot ?? ScreenSnapshot.captureFrontmost()
+        snapshot = pinned
+        planGeneration += 1
+        let generation = planGeneration
+        status = .thinking("Working out “\(utterance)”…")
+
+        let elements = pinned?.elements ?? []
+        let appName = pinned?.appName
+        planTask = Task { @MainActor [weak self] in
+            let result: Result<PlannerRunner.Result, Error>
+            do {
+                result = .success(try await PlannerRunner.plan(utterance, elements: elements, appName: appName, using: planner))
+            } catch {
+                result = .failure(error)
+            }
+            guard let self, !Task.isCancelled, generation == self.planGeneration else { return }
+            self.planTask = nil
+            self.finishPlanning(utterance, result: result, speechConfidence: speechConfidence, snapshot: pinned)
+        }
+    }
+
+    private func finishPlanning(_ utterance: String, result: Result<PlannerRunner.Result, Error>,
+                                speechConfidence: Double??, snapshot pinned: ScreenSnapshot?) {
+        switch result {
+        case .failure(let error):
+            status = .failed("The local planner didn’t answer: \(error.localizedDescription)")
+            record(utterance, nil, nil, .failed, detail: "planner error: \(error.localizedDescription)")
+            requestAttention()
+        case .success(let plan):
+            let detail = "planner \(Int(plan.latency / .milliseconds(1))) ms: \(plan.raw.prefix(200))"
+            switch plan.outcome {
+            case .none, .invalid:
+                status = .notUnderstood("Heard “\(utterance)”, but Just Say couldn’t find a way to do that here.")
+                record(utterance, nil, nil, .notUnderstood, detail: detail)
+                requestAttention()
+            case .command(let command):
+                let ran = run(command, utterance: utterance, speechConfidence: speechConfidence,
+                              snapshot: pinned, planned: detail)
+                if ran {
+                    toast.show(command.summary, symbol: "sparkles", tone: .success)
+                } else {
+                    requestAttention()
+                }
+            }
+        }
+    }
+
+    /// Drops any planner request still running. Called on a new talk-key press too, so an old
+    /// plan never lands while the user is saying something new.
+    func cancelPlanning() {
+        planTask?.cancel()
+        planTask = nil
+        planGeneration += 1
+        if case .thinking = status { status = .idle }
     }
 
     func confirmPending() {
@@ -224,7 +332,8 @@ final class AppModel: ObservableObject {
     private func confirm(_ action: PendingAction) {
         pending = nil
         perform(action.command, target: action.target, snapshot: action.snapshot,
-                utterance: action.utterance, decision: .confirm(reason: "confirmed"), confirmed: true)
+                utterance: action.utterance, decision: .confirm(reason: "confirmed"), confirmed: true,
+                detail: action.detail)
     }
 
     // MARK: - Global controls
@@ -255,6 +364,7 @@ final class AppModel: ObservableObject {
     /// The panic button: cancel everything and pause until the user resumes.
     func panic() {
         willPause()
+        cancelPlanning()
         pending = nil
         overlay.hide()
         numbersVisible = false
@@ -287,7 +397,8 @@ final class AppModel: ObservableObject {
     // MARK: - Acting
 
     private func perform(_ command: Command, target: UIElementInfo?, snapshot: ScreenSnapshot?,
-                         utterance: String, decision: PolicyDecision, confirmed: Bool = false) {
+                         utterance: String, decision: PolicyDecision, confirmed: Bool = false,
+                         detail: String? = nil) {
         hideCommandBar()
         overlay.hide()
         numbersVisible = false
@@ -299,12 +410,13 @@ final class AppModel: ObservableObject {
             do {
                 let message = try execute(command, target: target, snapshot: snapshot)
                 status = .done(message)
-                record(utterance, command, decision, confirmed ? .confirmed : .done, target: target, app: snapshot?.appName)
+                record(utterance, command, decision, confirmed ? .confirmed : .done, target: target, app: snapshot?.appName,
+                       detail: detail)
             } catch {
                 status = .failed(error.localizedDescription)
                 toast.show(error.localizedDescription, symbol: "exclamationmark.triangle.fill", tone: .warning)
                 record(utterance, command, decision, .failed, target: target, app: snapshot?.appName,
-                       detail: error.localizedDescription)
+                       detail: [detail, error.localizedDescription].compactMap { $0 }.joined(separator: " · "))
             }
         }
     }

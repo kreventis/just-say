@@ -5,10 +5,16 @@
 // Run it from Terminal and the results describe Terminal's permissions; run it from
 // inside the Just Say bundle (`Just Say.app/Contents/MacOS/justsay-probe`) for the app's.
 // It only reads: it never clicks, types or changes anything.
+//
+//   justsay-probe                     # permissions and the front window's elements
+//   justsay-probe --planner URL       # one request to a local planner server, from inside the
+//                                     # bundle, to check the app's network rules allow it
 
 import AppKit
 import ApplicationServices
 import JustSayAX
+import JustSayCore
+import JustSayPlanner
 
 @MainActor
 func probe() {
@@ -40,4 +46,24 @@ func probe() {
     if snapshot.elements.count > 15 { print("  … \(snapshot.elements.count - 15) more") }
 }
 
-MainActor.assumeIsolated { probe() }
+func probePlanner(_ string: String) async {
+    print("planner: \(string) (bundle \(Bundle.main.bundleIdentifier ?? "none"))")
+    guard let url = URL(string: string) else { print("planner: not a URL"); exit(2) }
+    do {
+        let backend = try LlamaServerBackend(baseURL: url)
+        let screen = [UIElementInfo(id: 1, role: "AXButton", label: "Reply", frame: .zero)]
+        let result = try await PlannerRunner.plan("reply to this", elements: screen, appName: "Probe", using: backend)
+        print("planner: \(result.outcome) in \(result.latency)")
+        print("planner raw: \(result.raw)")
+    } catch {
+        print("planner: failed: \(error.localizedDescription)")
+        exit(1)
+    }
+}
+
+let arguments = CommandLine.arguments
+if let index = arguments.firstIndex(of: "--planner"), index + 1 < arguments.count {
+    await probePlanner(arguments[index + 1])
+} else {
+    probe()
+}

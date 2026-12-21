@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         voice.showCommandBar = { [weak self] in self?.commandBar.show(keepingStatus: true) }
         voice.toggleCommandBar = { [weak self] in self?.commandBar.toggle() }
         model.willPause = { [weak self] in self?.voice.cancel() }
+        model.requestAttention = { [weak self] in self?.commandBar.show(keepingStatus: true) }
 
         // Tap ⌃⌥Space to type, hold it to talk.
         hotKeys.register(.commandBar) { [weak self] pressed in
@@ -80,6 +81,7 @@ private struct MenuContent: View {
         Divider()
 
         Button(model.hasAllPermissions ? "Permissions…" : "Finish Setup…") { delegate.permissions.show() }
+        Text(model.planner.map { "Planner: \($0.name)" } ?? "Planner: off (grammar only)")
         if let latency = model.lastSpeechLatency {
             Text("Last speech: \(latency)")
         }
