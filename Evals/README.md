@@ -8,6 +8,15 @@
 Scripts/build.sh && .build/manual/debug/justsay-eval     # or: swift run justsay-eval
 ```
 
+To score a local model, start a llama.cpp server and point the eval at it. The fast path runs first and the model gets what it defers; `--planner-only` sends every case to the model:
+
+```sh
+llama-server -m Qwen3.5-4B-Q4_K_M.gguf --port 8080
+.build/manual/debug/justsay-eval --planner http://127.0.0.1:8080
+```
+
+Only loopback addresses are accepted. Requests use the planner's GBNF grammar and turn thinking off, and the report adds the model's p50/p90 latency and how many wrong answers the intent check would have stopped for confirmation.
+
 It prints how many cases the predictor got right, how many it **deferred** (no action, so the planner would take them) and how many it got **wrong** (acted, but not as expected). It exits with status 1 on any wrong action, and the unit tests enforce the same rule: deferring is fine, doing the wrong thing is not.
 
 ## Format

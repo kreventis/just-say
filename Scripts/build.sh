@@ -23,6 +23,7 @@ if [ "$CONFIG" = "release" ]; then OPT=(-O -whole-module-optimization); else OPT
 build_library JustSayCore "$OUT" "${OPT[@]}"
 build_library JustSayAX "$OUT" "${OPT[@]}" -lJustSayCore
 build_library JustSayVoice "$OUT" "${OPT[@]}"
+build_library JustSayPlanner "$OUT" "${OPT[@]}" -lJustSayCore
 
 swiftc "${SWIFT_FLAGS[@]}" "${OPT[@]}" -module-name JustSayApp \
   -I "$OUT" -L "$OUT" -lJustSayCore -lJustSayAX -lJustSayVoice \
@@ -35,7 +36,7 @@ swiftc -swift-version 6 -target "$TARGET" "${OPT[@]}" -module-name JustSayProbe 
   Sources/JustSayProbe/main.swift -o "$OUT/justsay-probe"
 
 swiftc -swift-version 6 -target "$TARGET" "${OPT[@]}" -module-name JustSayEval \
-  -I "$OUT" -L "$OUT" -lJustSayCore \
+  -I "$OUT" -L "$OUT" -lJustSayCore -lJustSayPlanner \
   Sources/JustSayEval/main.swift -o "$OUT/justsay-eval"
 
 echo "$OUT"

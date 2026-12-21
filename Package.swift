@@ -26,8 +26,11 @@ let package = Package(
         // Read-only permissions probe for roadmap experiment E3.
         .executableTarget(name: "JustSayProbe", dependencies: ["JustSayAX"]),
 
-        // Scores the command grammar (and, from Phase 2, the planner) on Evals/commands.jsonl.
-        .executableTarget(name: "JustSayEval", dependencies: ["JustSayCore"]),
+        // Local planner backends (llama.cpp server today). Loopback only.
+        .target(name: "JustSayPlanner", dependencies: ["JustSayCore"]),
+
+        // Scores the fast path and, optionally, a local planner on Evals/commands.jsonl.
+        .executableTarget(name: "JustSayEval", dependencies: ["JustSayCore", "JustSayPlanner"]),
 
         .testTarget(name: "JustSayCoreTests", dependencies: ["JustSayCore"]),
     ]

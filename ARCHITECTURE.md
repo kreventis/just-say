@@ -26,6 +26,8 @@ utterance ──►│ CommandGrammar ──► recognised? ──no──► (P
 | `JustSayCore` | Foundation only | `Command` vocabulary, `CommandGrammar`, `ElementMatcher`, `RiskPolicy`, `ActionLog`. No UI and no system access, so it is fully unit-tested. |
 | `JustSayAX` | Core, AppKit, ApplicationServices | `ScreenSnapshot` (numbered interactive elements of the front window), `Executor` (click, type, scroll, keys, open apps), `Permissions`. |
 | `JustSayVoice` | AVFoundation, Speech | The `Transcriber` protocol and `AppleSpeechTranscriber` (on-device `SFSpeechRecognizer`, audio streamed in while the key is held), `VoicePermissions`. |
+| `JustSayPlanner` | Core, Foundation | `PlannerBackend` implementations. Today `LlamaServerBackend` (llama.cpp's server on loopback only, GBNF-constrained, thinking off) and `PlannerRunner`. |
+| `JustSayEval` | Core, Planner | `justsay-eval`: scores the fast path and optionally a local planner on `Evals/commands.jsonl`. |
 | `JustSayApp` | Core, AX, Voice, SwiftUI | Menu-bar app: `AppModel` (the command pipeline), command bar panel, numbered overlay, toasts, onboarding, global shortcuts. |
 | `JustSayProbe` | AX | Read-only CLI that reports permissions and what the Accessibility tree exposes. Used for roadmap experiment E3. |
 
@@ -75,4 +77,4 @@ Accessibility frames and `CGEvent` both use global coordinates with the origin a
 ## Coming next
 
 - **Parakeet (Phase 1b, second engine):** NVIDIA Parakeet TDT via FluidAudio on the Neural Engine, as a second `Transcriber`. It needs a SwiftPM dependency, so it lands once the project builds with full Xcode (the swiftc fallback in `Scripts/` can't resolve packages). Model weights are downloaded on first run, never committed. The menu shows the key-up-to-text latency of the last command for comparing engines.
-- **Planner (Phase 2):** a small local model (Qwen3.5 2B/4B with thinking off, via llama.cpp or MLX), constrained to a one-line action such as `{"a":"click","id":42}`.
+- **Planner (Phase 2):** a small local model (Qwen3.5 2B/4B with thinking off, via llama.cpp or MLX), constrained to a one-line action such as `{"a":"click","id":42}`. The contract is already in `JustSayCore/Planner.swift`: the system prompt, a compact one-line-per-element user prompt with screen text sanitized so it can't fake a new section, the GBNF grammar, and `Planner.parse`, which refuses element numbers that weren't offered, unknown keys and over-long text. `IntentCheck` and `RiskPolicy.gatePlanned` turn a planned click or typing that the user's words don't support into a confirmation, which is the main defence against on-screen prompt injection. Wiring the planner into the app is next.

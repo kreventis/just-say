@@ -34,6 +34,18 @@ struct EvalTests {
         #expect(report.correct == report.total, "\(report.summary(title: "Grammar-tagged cases"))")
     }
 
+    @Test("The intent check doesn't get in the way of correct planner answers")
+    func intentCheckAllowsCorrectAnswers() throws {
+        let clicks = try Self.cases().filter { $0.tags?.contains("planner") == true && $0.expect.hasPrefix("click ") }
+        #expect(!clicks.isEmpty)
+        for testCase in clicks {
+            let id = Int(testCase.expect.dropFirst("click ".count))!
+            let target = testCase.elements.first { $0.id == id }
+            #expect(IntentCheck.isImplied(.click(.number(id)), by: testCase.utterance, target: target),
+                    "\(testCase.id) would ask for confirmation")
+        }
+    }
+
     @Test("Canonical actions")
     func canonical() {
         #expect(EvalAction.canonical(.click(.label("Send")), resolvedTarget: 7) == "click 7")
