@@ -96,9 +96,25 @@ struct LaterStepTests {
     private let policy = RiskPolicy.standard
     private let utterance = "email the invoice to sam"
 
-    private func gate(_ command: Command, target: UIElementInfo? = nil, step: Int, previous: Command? = nil) -> PolicyDecision {
-        policy.gatePlanned(policy.evaluate(command, target: target), command: command, utterance: utterance,
-                           target: target, step: step, previous: previous)
+    private func gate(_ command: Command, target: UIElementInfo? = nil, step: Int, previous: Command? = nil,
+                      focused: UIElementInfo? = nil, utterance: String? = nil) -> PolicyDecision {
+        policy.gatePlanned(policy.evaluate(command, target: target), command: command, utterance: utterance ?? self.utterance,
+                           target: target, step: step, previous: previous, focused: focused)
+    }
+
+    @Test("After a key press or window step, an unmentioned click asks first")
+    func clickAfterFinishingStep() {
+        let back = element(1, "Back")
+        let closeTab = Command.press(KeyChord(modifiers: [.command], key: "w"))
+        guard case .confirm = gate(.click(.number(1)), target: back, step: 2, previous: closeTab, utterance: "close this tab"),
+              case .confirm = gate(.click(.number(1)), target: back, step: 2, previous: .window(.maximize), utterance: "maximize it")
+        else {
+            Issue.record("A click after a finishing step must be confirmed")
+            return
+        }
+        // After a click or typing, the next click stays allowed (email: New Message, then To).
+        #expect(gate(.click(.number(1)), target: element(1, "To"), step: 2, previous: compose) == .allow(.input))
+        #expect(gate(.click(.number(4)), target: element(4, "Message body"), step: 4, previous: .type("sam")) == .allow(.input))
     }
 
     @Test("Clicks the words don't mention are confirmed on step 1, run on later steps")
@@ -126,12 +142,19 @@ struct LaterStepTests {
         }
     }
 
-    @Test("Return is allowed straight after typing, not otherwise")
+    @Test("Return is allowed straight after typing into a search or address field, not otherwise")
     func returnKey() {
         let enter = Command.press(KeyChord(modifiers: [], key: "return"))
-        #expect(gate(enter, step: 3, previous: .type("sam")) == .allow(.input))
-        guard case .confirm = gate(enter, step: 3, previous: compose) else {
-            Issue.record("Return after a click must be confirmed")
+        let search = UIElementInfo(id: 3, role: "AXTextField", subrole: "AXSearchField", label: "Search", frame: .zero)
+        let address = UIElementInfo(id: 3, role: "AXTextField", label: "Address and search bar", frame: .zero)
+        let message = UIElementInfo(id: 4, role: "AXTextArea", label: "Message", frame: .zero)
+        #expect(gate(enter, step: 3, previous: .type("sam"), focused: search) == .allow(.input))
+        #expect(gate(enter, step: 3, previous: .type("sam"), focused: address) == .allow(.input))
+        // In a message field Return sends: ask first.
+        guard case .confirm = gate(enter, step: 3, previous: .type("sam"), focused: message),
+              case .confirm = gate(enter, step: 3, previous: .type("sam")),
+              case .confirm = gate(enter, step: 3, previous: compose, focused: search) else {
+            Issue.record("Return outside a search field, or not after typing, must be confirmed")
             return
         }
     }

@@ -30,6 +30,8 @@ final class AppModel: ObservableObject {
         var detail: String? = nil
         /// Runs after the action, when it is one step of a multi-step request.
         var then: (@MainActor () -> Void)? = nil
+        /// Steps of the same request already taken before this one.
+        var stepsDone = 0
     }
 
     @Published private(set) var status: Status = .idle
@@ -269,7 +271,7 @@ final class AppModel: ObservableObject {
         }
         if planned != nil {
             decision = policy.gatePlanned(decision, command: command, utterance: utterance, target: target,
-                                          step: step, previous: previous)
+                                          step: step, previous: previous, focused: snapshot?.focused)
         }
         switch decision {
         case .deny(let reason):
@@ -278,7 +280,7 @@ final class AppModel: ObservableObject {
             return false
         case .confirm(let reason):
             pending = PendingAction(utterance: utterance, command: command, target: target, snapshot: snapshot,
-                                    menus: menus, detail: planned, then: then)
+                                    menus: menus, detail: planned, then: then, stepsDone: step - 1)
             status = .needsConfirmation("\(step > 1 ? "Step \(step): " : "")\(reason) \(command.summary)?")
             if let target { overlay.show([target], highlighting: [target.id]) }
             return false
@@ -437,7 +439,10 @@ final class AppModel: ObservableObject {
         self.pending = nil
         overlay.hide()
         numbersVisible = false
-        status = quietly ? .idle : .done("Cancelled. Nothing was changed.")
+        let done = pending.stepsDone
+        status = quietly ? .idle : .done(done == 0
+            ? "Cancelled. Nothing was changed."
+            : "Stopped. The \(done) step\(done == 1 ? "" : "s") before this one already ran.")
     }
 
     private func confirm(_ action: PendingAction) {

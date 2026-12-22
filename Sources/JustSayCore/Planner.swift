@@ -256,24 +256,42 @@ extension IntentCheck {
         KeyChord(modifiers: [.command], key: $0)
     } + [KeyChord(modifiers: [.control], key: "tab"), KeyChord(modifiers: [.control, .shift], key: "tab")])
 
+    /// True for a field where Return runs a search or opens an address, rather than sending.
+    static func isSearchField(_ element: UIElementInfo?) -> Bool {
+        guard let element else { return false }
+        if element.subrole == "AXSearchField" || element.role == "AXComboBox" { return true }
+        let label = Text.words(element.label)
+        return label.contains("search") || label.contains("address")
+    }
+
     /// The rule for steps after the first of a multi-step request.
     ///
     /// A request like "email the invoice to Sam" needs clicks the words never mention
-    /// ("Compose", "To"), so later clicks are not held to the words; the risk policy still asks
-    /// before anything consequential ("Send", "Delete", "Pay"). What could carry an injected
-    /// instruction stays held to the words: typed text, app launches, and key presses other
-    /// than focus keys, safe shortcuts, or Return right after typing.
+    /// ("New Message", "To"), so a later click after a click, typing or opening an app is not
+    /// held to the words; the risk policy still asks before anything consequential ("Send",
+    /// "Delete", "Pay"). After a key press or window step, which usually finishes a request,
+    /// an unmentioned click asks first. What could carry an injected instruction stays held to
+    /// the words: typed text, app launches, and key presses other than focus keys, safe
+    /// shortcuts, or Return right after typing into a search or address field (elsewhere
+    /// Return may send a message).
+    ///
+    /// - Parameter focused: the element with keyboard focus now, if known.
     public static func isAllowedLaterStep(_ command: Command, by utterance: String, target: UIElementInfo?,
-                                          previous: Command?) -> Bool {
+                                          previous: Command?, focused: UIElementInfo? = nil) -> Bool {
         switch command {
-        case .click, .doubleClick, .rightClick, .scroll, .window, .showNumbers, .hideNumbers, .stop:
+        case .click, .doubleClick, .rightClick:
+            switch previous {
+            case .press, .window: return isImplied(command, by: utterance, target: target)
+            default: return true
+            }
+        case .scroll, .window, .showNumbers, .hideNumbers, .stop:
             return true
         case .type, .openApp:
             return isImplied(command, by: utterance, target: target)
         case .press(let chord):
             if isImplied(command, by: utterance, target: target) { return true }
             if chord.modifiers.isEmpty, stepKeys.contains(chord.key) { return true }
-            if chord.modifiers.isEmpty, chord.key == "return", case .type = previous { return true }
+            if chord.modifiers.isEmpty, chord.key == "return", case .type = previous, isSearchField(focused) { return true }
             return stepShortcuts.contains(chord)
         }
     }
@@ -287,11 +305,12 @@ extension RiskPolicy {
     ///   - step: 1 for the first action of a request; later steps use `IntentCheck.isAllowedLaterStep`.
     ///   - previous: the step before this one, if any.
     public func gatePlanned(_ decision: PolicyDecision, command: Command, utterance: String,
-                            target: UIElementInfo?, step: Int = 1, previous: Command? = nil) -> PolicyDecision {
+                            target: UIElementInfo?, step: Int = 1, previous: Command? = nil,
+                            focused: UIElementInfo? = nil) -> PolicyDecision {
         guard case .allow(let tier) = decision, tier >= .navigate else { return decision }
         let supported = step <= 1
             ? IntentCheck.isImplied(command, by: utterance, target: target)
-            : IntentCheck.isAllowedLaterStep(command, by: utterance, target: target, previous: previous)
+            : IntentCheck.isAllowedLaterStep(command, by: utterance, target: target, previous: previous, focused: focused)
         return supported ? decision : .confirm(reason: "Just Say isn’t sure that’s what you meant.")
     }
 }

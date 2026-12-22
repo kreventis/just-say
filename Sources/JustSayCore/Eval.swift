@@ -179,6 +179,8 @@ public enum Evaluator {
     /// "open X" when no app is called X ("start over"). A number that isn't on screen or an
     /// ambiguous label is answered by the fast path itself (it asks the user), never planned.
     public static func fastPath(_ testCase: EvalCase) -> (answer: String, askPlanner: Bool) {
+        // Later steps of a multi-step request only ever go to the planner.
+        if testCase.history != nil { return (EvalAction.none, true) }
         guard let cleaned = Transcript.clean(testCase.utterance),
               let command = CommandGrammar.parse(cleaned) else { return (EvalAction.none, true) }
 
