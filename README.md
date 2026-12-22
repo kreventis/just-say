@@ -48,7 +48,7 @@ If Just Say isn't sure it heard you right, it asks before typing or clicking any
 
 ## Build and run
 
-Requirements: macOS 15 or later on Apple silicon, Xcode 16 or later (recommended) or the Swift 6 Command Line Tools.
+Requirements: an Apple silicon Mac. Building needs the macOS 26 SDK (Xcode 26 or its Command Line Tools), because the planner uses Apple's Foundation Models framework. Just Say runs on macOS 15 or later; requests beyond the built-in commands need macOS 26 with Apple Intelligence turned on.
 
 ```sh
 git clone https://github.com/<org>/just-say.git

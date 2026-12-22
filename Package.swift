@@ -26,7 +26,7 @@ let package = Package(
         // Read-only permissions probe for roadmap experiment E3.
         .executableTarget(name: "JustSayProbe", dependencies: ["JustSayAX", "JustSayPlanner"]),
 
-        // Local planner backends (llama.cpp server today). Loopback only.
+        // Planner backends: Apple's on-device model, or a llama.cpp server on loopback.
         .target(name: "JustSayPlanner", dependencies: ["JustSayCore"]),
 
         // Scores the fast path and, optionally, a local planner on Evals/commands.jsonl.
