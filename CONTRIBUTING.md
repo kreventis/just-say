@@ -13,7 +13,7 @@ Thanks for helping. Whether this is your first open-source contribution or your 
 ## Getting set up
 
 ```sh
-git clone https://github.com/<org>/just-say.git
+git clone https://github.com/kreventis/just-say.git
 cd just-say
 Scripts/test.sh          # should end with "Test run with … passed"
 Scripts/bundle.sh debug  # builds dist/Just Say.app
