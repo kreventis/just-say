@@ -17,6 +17,7 @@ final class ListeningHUDController {
         guard let voice else { return }
         if panel == nil {
             let hosting = NSHostingView(rootView: ListeningHUDView(voice: voice))
+            hosting.sizingOptions = []
             let panel = NSPanel(contentRect: CGRect(x: 0, y: 0, width: 420, height: 64),
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             panel.isOpaque = false

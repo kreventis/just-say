@@ -31,7 +31,9 @@ final class OverlayController {
             window.ignoresMouseEvents = true
             window.level = .statusBar
             window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
-            window.contentView = NSHostingView(rootView: OverlayView(badges: badges))
+            let hosting = NSHostingView(rootView: OverlayView(badges: badges))
+            hosting.sizingOptions = []
+            window.contentView = hosting
             window.setFrame(screen.frame, display: false)
             fadeIn(window)
             windows.append(window)
@@ -108,6 +110,7 @@ final class ToastController {
         let view = ToastView(message: message, symbol: symbol, tone: tone)
         let hosting = NSHostingView(rootView: view)
         let size = hosting.fittingSize
+        hosting.sizingOptions = []
         let panel = NSPanel(contentRect: CGRect(origin: .zero, size: size),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false

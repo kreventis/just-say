@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// A Spotlight-style floating panel. It is non-activating, so the app the user was
@@ -8,12 +9,30 @@ final class CommandBarController {
     private let panel: CommandPanel
     private let model: AppModel
     private let draft = CommandDraft()
+    private var resizeScheduled = false
+    private var subscriptions: Set<AnyCancellable> = []
 
     init(model: AppModel) {
         self.model = model
         panel = CommandPanel(rootView: CommandBarView(model: model, draft: draft))
         panel.onCancel = { [weak self] in self?.cancel() }
         panel.onResignKey = { [weak self] in self?.hide() }
+        // The panel is sized here, once per change, after SwiftUI has applied it. Letting the
+        // hosting controller size the window itself fed window size and layout back into each
+        // other until the stack overflowed (seen with the planner's status row).
+        Publishers.Merge(model.objectWillChange, draft.objectWillChange)
+            .sink { [weak self] _ in self?.scheduleResize() }
+            .store(in: &subscriptions)
+    }
+
+    private func scheduleResize() {
+        guard !resizeScheduled else { return }
+        resizeScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            resizeScheduled = false
+            panel.fitToContent()
+        }
     }
 
     var isVisible: Bool { panel.isVisible }
@@ -25,6 +44,7 @@ final class CommandBarController {
     /// - Parameter keepingStatus: true when a spoken command opens the bar to show its result.
     func show(keepingStatus: Bool = false) {
         model.commandBarWillOpen(keepingStatus: keepingStatus)
+        panel.fitToContent()
         position()
         panel.makeKeyAndOrderFront(nil)
     }
@@ -70,9 +90,22 @@ final class CommandPanel: NSPanel {
         isMovableByWindowBackground = true
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        let hosting = NSHostingController(rootView: rootView)
-        hosting.sizingOptions = [.preferredContentSize]
-        contentViewController = hosting
+        let hosting = NSHostingView(rootView: rootView)
+        hosting.sizingOptions = []
+        contentView = hosting
+    }
+
+    /// Resizes the panel to its content, keeping the top edge where it is.
+    func fitToContent() {
+        guard let content = contentView else { return }
+        content.layoutSubtreeIfNeeded()
+        let fitting = content.fittingSize
+        let height = min(max(fitting.height.rounded(.up), 60), 600)
+        guard abs(frame.height - height) >= 1 else { return }
+        var newFrame = frame
+        newFrame.origin.y += frame.height - height
+        newFrame.size = CGSize(width: 640, height: height)
+        setFrame(newFrame, display: true, animate: false)
     }
 
     override var canBecomeKey: Bool { true }
@@ -188,6 +221,7 @@ private struct StatusRow: View {
                 .foregroundStyle(tint)
                 .accessibilityHidden(true)
             Text(message)
+                .lineLimit(6)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if model.pending != nil {
