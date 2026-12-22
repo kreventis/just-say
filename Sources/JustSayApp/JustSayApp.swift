@@ -93,7 +93,7 @@ private struct MenuContent: View {
         Divider()
 
         Button(model.hasAllPermissions ? "Permissions…" : "Finish Setup…") { delegate.permissions.show() }
-        Text(model.planner.map { "Planner: \($0.name)" } ?? "Planner: off (grammar only)")
+        Text(model.planner.map { "Understands anything: \($0.name)" } ?? "Built-in commands only (turn on Apple Intelligence for more)")
         if let latency = model.lastSpeechLatency {
             Text("Last speech: \(latency)")
         }

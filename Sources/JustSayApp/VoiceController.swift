@@ -50,6 +50,7 @@ final class VoiceController: ObservableObject {
         let wasIdle = key.phase == .idle
         if wasIdle {
             model.cancelPlanning()
+            model.prewarmPlanner()
             pressStart = .now
             startError = nil
             level = 0

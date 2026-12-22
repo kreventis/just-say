@@ -21,6 +21,7 @@ public enum Executor {
 
     /// Clicks a numbered element from a snapshot.
     public static func click(_ info: UIElementInfo, in snapshot: ScreenSnapshot, kind: ClickKind) throws {
+        guard !info.frame.isEmpty else { throw ExecutionError("That element has no place on screen to click.") }
         let center = CGPoint(x: info.frame.midX, y: info.frame.midY)
         let reference = snapshot.reference(for: info.id)
 

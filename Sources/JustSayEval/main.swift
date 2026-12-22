@@ -1,6 +1,7 @@
 // justsay-eval: scores Just Say's command understanding on the eval set (roadmap experiment E1).
 //
 //   justsay-eval                                   # fast path only, Evals/commands.jsonl
+//   justsay-eval --planner apple                   # fast path, then Apple's on-device model
 //   justsay-eval --planner http://127.0.0.1:8080   # fast path, then a local llama-server
 //   justsay-eval --planner URL --planner-only      # the model on every case
 //   justsay-eval path/to/cases.jsonl
@@ -37,26 +38,32 @@ guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { fail(
 let cases: [EvalCase]
 do { cases = try Evaluator.load(jsonl: text) } catch { fail("\(path) isn’t valid: \(error)") }
 
-var backend: LlamaServerBackend?
-if let plannerURL {
+var backend: (any PlannerBackend)?
+if plannerURL == "apple" {
+    guard #available(macOS 26.0, *), AppleIntelligenceBackend.isAvailable else {
+        fail("Apple’s on-device model isn’t available on this Mac. Is Apple Intelligence on?")
+    }
+    backend = AppleIntelligenceBackend()
+} else if let plannerURL {
     guard let url = URL(string: plannerURL) else { fail("\(plannerURL) isn’t a URL") }
     do { backend = try LlamaServerBackend(baseURL: url) } catch { fail(error.localizedDescription) }
 }
 
 /// The planner's answer for one case, in canonical form, resolved the way the app would.
 /// Also reports whether the app's intent check would have asked before acting.
-func plannerAction(_ testCase: EvalCase, backend: LlamaServerBackend) async -> (String, Duration?, gated: Bool) {
+func plannerAction(_ testCase: EvalCase, backend: any PlannerBackend) async -> (String, Duration?, gated: Bool) {
     do {
         let result = try await PlannerRunner.plan(testCase.utterance, elements: testCase.elements,
-                                                  appName: nil, using: backend)
+                                                  menuItems: testCase.menuItems, appName: nil, using: backend)
         switch result.outcome {
         case .none, .invalid:
             return (EvalAction.none, result.latency, false)
         case .command(let command):
             let target = command.target.flatMap { target -> UIElementInfo? in
-                if case .match(let element) = ElementMatcher.resolve(target, in: testCase.elements) { return element }
+                if case .match(let element) = ElementMatcher.resolve(target, in: testCase.elements + testCase.menuItems) { return element }
                 return nil
             }
+            if case .window(let action) = command { return ("window \(action.rawValue)", result.latency, false) }
             let gated = !IntentCheck.isImplied(command, by: testCase.utterance, target: target)
             if case .openApp(let name) = command, let apps = testCase.apps {
                 guard let app = ElementMatcher.bestName(for: name, among: apps) else { return (EvalAction.none, result.latency, false) }
@@ -76,8 +83,9 @@ var gatedIDs: Set<String> = []
 let clock = ContinuousClock()
 let started = clock.now
 for testCase in cases {
-    var answer = plannerOnly ? EvalAction.none : Evaluator.grammarBaseline(testCase)
-    if answer == EvalAction.none, let backend {
+    let fast = Evaluator.fastPath(testCase)
+    var answer = plannerOnly ? EvalAction.none : fast.answer
+    if plannerOnly || fast.askPlanner, let backend {
         let (planned, latency, gated) = await plannerAction(testCase, backend: backend)
         answer = planned
         if let latency { plannerLatencies.append(latency) }

@@ -25,6 +25,7 @@ final class AppModel: ObservableObject {
         let command: Command
         let target: UIElementInfo?
         let snapshot: ScreenSnapshot?
+        var menus: MenuSnapshot? = nil
         /// The planner's answer, when it proposed this action.
         var detail: String? = nil
     }
@@ -54,19 +55,33 @@ final class AppModel: ObservableObject {
     /// ends with a question or a problem the user needs to see.
     var requestAttention: () -> Void = {}
 
-    /// The optional local planner for requests the grammar doesn't know. Off unless a loopback
-    /// URL is set: `defaults write com.kreventis.justsay PlannerURL http://127.0.0.1:8080`
-    let planner: LlamaServerBackend? = AppModel.configuredPlanner()
+    /// The local planner for requests the built-in commands don't cover. Apple's on-device
+    /// model when Apple Intelligence is on; a llama.cpp server on this Mac when
+    /// `PlannerURL` is set; off with `defaults write com.kreventis.justsay PlannerEnabled -bool NO`.
+    let planner: (any PlannerBackend)? = AppModel.configuredPlanner()
     private var planTask: Task<Void, Never>?
     private var planGeneration = 0
 
-    private static func configuredPlanner() -> LlamaServerBackend? {
-        guard let string = UserDefaults.standard.string(forKey: "PlannerURL"),
-              let url = URL(string: string),
-              var backend = try? LlamaServerBackend(baseURL: url) else { return nil }
-        // Voice can't wait long; past this the request is dropped, never acted on late.
-        backend.timeout = 3
-        return backend
+    private static func configuredPlanner() -> (any PlannerBackend)? {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: "PlannerEnabled") as? Bool == false { return nil }
+        if let string = defaults.string(forKey: "PlannerURL"), let url = URL(string: string),
+           var backend = try? LlamaServerBackend(baseURL: url) {
+            backend.timeout = 4
+            return backend
+        }
+        if #available(macOS 26.0, *), AppleIntelligenceBackend.isAvailable {
+            return AppleIntelligenceBackend()
+        }
+        return nil
+    }
+
+    /// Loads the planner's model while the user is still speaking.
+    func prewarmPlanner() {
+        guard planner != nil else { return }
+        if #available(macOS 26.0, *), planner is AppleIntelligenceBackend {
+            AppleIntelligenceBackend.prewarm()
+        }
     }
 
     private var snapshot: ScreenSnapshot?
@@ -85,6 +100,7 @@ final class AppModel: ObservableObject {
     ///   problem; the message and the numbered snapshot it refers to must survive.
     func commandBarWillOpen(keepingStatus: Bool = false) {
         presentation += 1
+        prewarmPlanner()
         refreshPermissions()
         if keepingStatus { return }
         if case .needsConfirmation = status {} else { status = .idle }
@@ -95,6 +111,14 @@ final class AppModel: ObservableObject {
 
     private var appNames: [String] = []
     private var appNamesDate: Date = .distantPast
+
+    private func appExists(named name: String) -> Bool {
+        if appNames.isEmpty || Date().timeIntervalSince(appNamesDate) > 300 {
+            appNames = AppCatalog.names()
+            appNamesDate = Date()
+        }
+        return ElementMatcher.bestName(for: name, among: appNames) != nil
+    }
 
     /// Called on talk-key down. Looks at the screen while the user is still speaking and
     /// returns the words the recognizer should expect.
@@ -155,7 +179,12 @@ final class AppModel: ObservableObject {
 
         guard !utterance.isEmpty else { return false }
 
-        guard let command = CommandGrammar.parse(utterance) else {
+        var parsed = CommandGrammar.parse(utterance)
+        // "start over" parses as opening an app called "over"; if no such app exists, the
+        // planner gets a chance instead.
+        if case .openApp(let name) = parsed, planner != nil, !appExists(named: name) { parsed = nil }
+
+        guard let command = parsed else {
             if let planner, !isPaused, canReadScreen {
                 startPlanning(utterance, speechConfidence: speechConfidence, using: planner)
                 return false
@@ -184,7 +213,7 @@ final class AppModel: ObservableObject {
         }
 
         return run(command, utterance: utterance, speechConfidence: speechConfidence,
-                   snapshot: self.snapshot, planned: nil)
+                   snapshot: self.snapshot, menus: nil, planned: nil)
     }
 
     /// Everything after understanding: resolve the target, apply the safety gates, then ask,
@@ -193,8 +222,9 @@ final class AppModel: ObservableObject {
     /// - Parameters:
     ///   - snapshot: the screen the command refers to; captured now if nil.
     ///   - planned: the planner's raw answer when the command came from the planner.
+    ///   - menus: menu commands the planner was offered; only planned commands may use them.
     private func run(_ command: Command, utterance: String, speechConfidence: Double??,
-                     snapshot pinned: ScreenSnapshot?, planned: String?) -> Bool {
+                     snapshot pinned: ScreenSnapshot?, menus: MenuSnapshot?, planned: String?) -> Bool {
         guard !isPaused else {
             status = .refused("Just Say is paused. Resume it from the menu bar to continue.")
             record(utterance, command, nil, .paused)
@@ -211,7 +241,8 @@ final class AppModel: ObservableObject {
             }
             snapshot = snapshot ?? ScreenSnapshot.captureFrontmost()
             self.snapshot = snapshot
-            switch ElementMatcher.resolve(wanted, in: snapshot?.elements ?? []) {
+            let candidates = (snapshot?.elements ?? []) + (planned != nil ? menus?.items ?? [] : [])
+            switch ElementMatcher.resolve(wanted, in: candidates) {
             case .match(let element):
                 target = element
             case .ambiguous(let candidates):
@@ -241,13 +272,13 @@ final class AppModel: ObservableObject {
             return false
         case .confirm(let reason):
             pending = PendingAction(utterance: utterance, command: command, target: target, snapshot: snapshot,
-                                    detail: planned)
+                                    menus: menus, detail: planned)
             status = .needsConfirmation("\(reason) \(command.summary)?")
             if let target { overlay.show([target], highlighting: [target.id]) }
             return false
         case .allow:
-            perform(command, target: target, snapshot: snapshot, utterance: utterance, decision: decision,
-                    detail: planned)
+            perform(command, target: target, snapshot: snapshot, menus: menus, utterance: utterance,
+                    decision: decision, detail: planned)
             return true
         }
     }
@@ -257,9 +288,11 @@ final class AppModel: ObservableObject {
     /// Asks the local planner what an unrecognised request means. The answer is resolved
     /// against the snapshot the prompt described, never a newer one, and dropped if anything
     /// newer happened in the meantime (another command, a cancel, a pause).
-    private func startPlanning(_ utterance: String, speechConfidence: Double??, using planner: LlamaServerBackend) {
+    private func startPlanning(_ utterance: String, speechConfidence: Double??, using planner: any PlannerBackend) {
         let pinned = snapshot ?? ScreenSnapshot.captureFrontmost()
         snapshot = pinned
+        let menus = pinned.map { MenuSnapshot.capture(processID: $0.processID) }
+        let menuItems = menus?.items ?? []
         planGeneration += 1
         let generation = planGeneration
         status = .thinking("Working out “\(utterance)”…")
@@ -269,21 +302,22 @@ final class AppModel: ObservableObject {
         planTask = Task { @MainActor [weak self] in
             let result: Result<PlannerRunner.Result, Error>
             do {
-                result = .success(try await PlannerRunner.plan(utterance, elements: elements, appName: appName, using: planner))
+                result = .success(try await PlannerRunner.plan(utterance, elements: elements, menuItems: menuItems,
+                                                               appName: appName, using: planner, timeout: .seconds(5)))
             } catch {
                 result = .failure(error)
             }
             guard let self, !Task.isCancelled, generation == self.planGeneration else { return }
             self.planTask = nil
-            self.finishPlanning(utterance, result: result, speechConfidence: speechConfidence, snapshot: pinned)
+            self.finishPlanning(utterance, result: result, speechConfidence: speechConfidence, snapshot: pinned, menus: menus)
         }
     }
 
     private func finishPlanning(_ utterance: String, result: Result<PlannerRunner.Result, Error>,
-                                speechConfidence: Double??, snapshot pinned: ScreenSnapshot?) {
+                                speechConfidence: Double??, snapshot pinned: ScreenSnapshot?, menus: MenuSnapshot?) {
         switch result {
         case .failure(let error):
-            status = .failed("The local planner didn’t answer: \(error.localizedDescription)")
+            status = .failed("The on-device model didn’t answer: \(error.localizedDescription)")
             record(utterance, nil, nil, .failed, detail: "planner error: \(error.localizedDescription)")
             requestAttention()
         case .success(let plan):
@@ -295,7 +329,7 @@ final class AppModel: ObservableObject {
                 requestAttention()
             case .command(let command):
                 let ran = run(command, utterance: utterance, speechConfidence: speechConfidence,
-                              snapshot: pinned, planned: detail)
+                              snapshot: pinned, menus: menus, planned: detail)
                 if ran {
                     toast.show(command.summary, symbol: "sparkles", tone: .success)
                 } else {
@@ -331,7 +365,7 @@ final class AppModel: ObservableObject {
 
     private func confirm(_ action: PendingAction) {
         pending = nil
-        perform(action.command, target: action.target, snapshot: action.snapshot,
+        perform(action.command, target: action.target, snapshot: action.snapshot, menus: action.menus,
                 utterance: action.utterance, decision: .confirm(reason: "confirmed"), confirmed: true,
                 detail: action.detail)
     }
@@ -397,7 +431,7 @@ final class AppModel: ObservableObject {
     // MARK: - Acting
 
     private func perform(_ command: Command, target: UIElementInfo?, snapshot: ScreenSnapshot?,
-                         utterance: String, decision: PolicyDecision, confirmed: Bool = false,
+                         menus: MenuSnapshot? = nil, utterance: String, decision: PolicyDecision, confirmed: Bool = false,
                          detail: String? = nil) {
         hideCommandBar()
         overlay.hide()
@@ -408,7 +442,7 @@ final class AppModel: ObservableObject {
             // Let focus return to the target app before sending input.
             try? await Task.sleep(for: .milliseconds(120))
             do {
-                let message = try execute(command, target: target, snapshot: snapshot)
+                let message = try execute(command, target: target, snapshot: snapshot, menus: menus)
                 status = .done(message)
                 record(utterance, command, decision, confirmed ? .confirmed : .done, target: target, app: snapshot?.appName,
                        detail: detail)
@@ -421,9 +455,18 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func execute(_ command: Command, target: UIElementInfo?, snapshot: ScreenSnapshot?) throws -> String {
+    private func execute(_ command: Command, target: UIElementInfo?, snapshot: ScreenSnapshot?,
+                         menus: MenuSnapshot?) throws -> String {
         switch command {
         case .click, .doubleClick, .rightClick:
+            // Menu commands have no place on screen: they are chosen, never clicked at a point.
+            if let target, target.id >= MenuSnapshot.firstID {
+                guard case .click = command, let menus else {
+                    throw ExecutionError("That menu command can only be chosen, not clicked.")
+                }
+                try Executor.chooseMenuItem(target, in: menus)
+                return "Chose \(target.label)."
+            }
             guard let target, let snapshot else { throw ExecutionError("That element is no longer on screen.") }
             let kind: Executor.ClickKind = switch command {
             case .doubleClick: .double

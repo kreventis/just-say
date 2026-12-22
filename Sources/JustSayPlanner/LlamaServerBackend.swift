@@ -73,21 +73,3 @@ public struct LlamaServerBackend: PlannerBackend {
     }
 }
 
-/// Runs one request through a backend and the planner contract.
-public enum PlannerRunner {
-    public struct Result: Sendable {
-        public var outcome: Planner.Outcome
-        public var raw: String
-        public var latency: Duration
-    }
-
-    public static func plan(_ utterance: String, elements: [UIElementInfo], appName: String?,
-                            using backend: any PlannerBackend) async throws -> Result {
-        let clock = ContinuousClock()
-        let start = clock.now
-        let raw = try await backend.complete(system: Planner.systemPrompt,
-                                             user: Planner.userPrompt(utterance: utterance, elements: elements, appName: appName),
-                                             grammar: Planner.gbnf)
-        return Result(outcome: Planner.parse(raw, offered: elements), raw: raw, latency: clock.now - start)
-    }
-}

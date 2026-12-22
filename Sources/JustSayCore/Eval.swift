@@ -10,20 +10,32 @@ public struct EvalCase: Codable, Sendable, Equatable {
     public var id: String
     public var utterance: String
     public var screen: [String]
+    /// The front app's menu commands as "Menu › Item", numbered from 1001 like the app does.
+    public var menu: [String]?
     /// Installed apps the utterance may refer to.
     public var apps: [String]?
     public var expect: String
+    /// Other answers that are just as right, e.g. clicking a "New Tab" button instead of ⌘T.
+    public var also: [String]?
     /// Free-form, e.g. "grammar", "asr-noise", "planner", "consequential".
     public var tags: [String]?
 
     public init(id: String, utterance: String, screen: [String], apps: [String]? = nil,
-                expect: String, tags: [String]? = nil) {
+                expect: String, also: [String]? = nil, tags: [String]? = nil) {
         self.id = id
         self.utterance = utterance
         self.screen = screen
         self.apps = apps
         self.expect = expect
+        self.also = also
         self.tags = tags
+    }
+
+    /// The menu commands as numbered elements (ids from 1001).
+    public var menuItems: [UIElementInfo] {
+        (menu ?? []).enumerated().map { index, label in
+            UIElementInfo(id: 1001 + index, role: "AXMenuItem", label: label, frame: .zero)
+        }
     }
 
     /// The screen as numbered elements.
@@ -142,7 +154,7 @@ public enum Evaluator {
         for testCase in cases {
             report.total += 1
             let got = predict(testCase)
-            if EvalAction.matches(got, testCase.expect) {
+            if ([testCase.expect] + (testCase.also ?? [])).contains(where: { EvalAction.matches(got, $0) }) {
                 report.correct += 1
             } else if got == EvalAction.none {
                 report.deferred.append(.init(testCase: testCase, got: got))
@@ -156,21 +168,29 @@ public enum Evaluator {
     /// The fast path alone, exactly as the app runs it: grammar, then label matching.
     /// Ambiguous or missing targets, and apps that don't exist, become `none`.
     public static func grammarBaseline(_ testCase: EvalCase) -> String {
+        fastPath(testCase).answer
+    }
+
+    /// What the fast path does with a case, and whether the app would then ask the planner.
+    ///
+    /// Mirrors `AppModel.submit`: the planner gets only what the grammar can't parse, plus
+    /// "open X" when no app is called X ("start over"). A number that isn't on screen or an
+    /// ambiguous label is answered by the fast path itself (it asks the user), never planned.
+    public static func fastPath(_ testCase: EvalCase) -> (answer: String, askPlanner: Bool) {
         guard let cleaned = Transcript.clean(testCase.utterance),
-              let command = CommandGrammar.parse(cleaned) else { return EvalAction.none }
+              let command = CommandGrammar.parse(cleaned) else { return (EvalAction.none, true) }
 
         if case .openApp(let name) = command, let apps = testCase.apps {
-            // As at runtime: open the closest installed app, or nothing.
-            guard let app = ElementMatcher.bestName(for: name, among: apps) else { return EvalAction.none }
-            return EvalAction.canonical(.openApp(app))
+            guard let app = ElementMatcher.bestName(for: name, among: apps) else { return (EvalAction.none, true) }
+            return (EvalAction.canonical(.openApp(app)), false)
         }
 
-        guard let target = command.target else { return EvalAction.canonical(command) }
+        guard let target = command.target else { return (EvalAction.canonical(command), false) }
         switch ElementMatcher.resolve(target, in: testCase.elements) {
         case .match(let element):
-            return EvalAction.canonical(command, resolvedTarget: element.id)
+            return (EvalAction.canonical(command, resolvedTarget: element.id), false)
         case .ambiguous, .none:
-            return EvalAction.none
+            return (EvalAction.none, false)
         }
     }
 }

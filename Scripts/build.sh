@@ -27,16 +27,16 @@ build_library JustSayPlanner "$OUT" "${OPT[@]}" -lJustSayCore
 
 swiftc "${SWIFT_FLAGS[@]}" "${OPT[@]}" -module-name JustSayApp \
   -I "$OUT" -L "$OUT" -lJustSayCore -lJustSayAX -lJustSayVoice -lJustSayPlanner \
-  -framework Speech -framework AVFoundation \
+  -framework Speech -framework AVFoundation -framework FoundationModels \
   Sources/JustSayApp/*.swift -o "$OUT/JustSay"
 
 # The probe is a script-style main.swift, so it must not be parsed as a library.
 swiftc -swift-version 6 -target "$TARGET" "${OPT[@]}" -module-name JustSayProbe \
-  -I "$OUT" -L "$OUT" -lJustSayCore -lJustSayAX -lJustSayPlanner \
+  -I "$OUT" -L "$OUT" -lJustSayCore -lJustSayAX -lJustSayPlanner -framework FoundationModels \
   Sources/JustSayProbe/main.swift -o "$OUT/justsay-probe"
 
 swiftc -swift-version 6 -target "$TARGET" "${OPT[@]}" -module-name JustSayEval \
-  -I "$OUT" -L "$OUT" -lJustSayCore -lJustSayPlanner \
+  -I "$OUT" -L "$OUT" -lJustSayCore -lJustSayPlanner -framework FoundationModels \
   Sources/JustSayEval/main.swift -o "$OUT/justsay-eval"
 
 echo "$OUT"

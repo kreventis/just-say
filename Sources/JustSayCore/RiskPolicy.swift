@@ -68,6 +68,7 @@ public struct RiskPolicy: Sendable {
             "submit", "publish", "post", "tweet", "share", "confirm", "approve", "merge",
             "uninstall", "reset", "format", "sign out", "log out", "logout", "unsubscribe",
             "accept", "decline", "reply all",
+            "quit", "force quit", "shut down", "restart", "revert", "empty",
         ],
         consequentialChords: [
             KeyChord(modifiers: [.command], key: "q"),

@@ -10,6 +10,20 @@ The current 60 cases are a **seed set**, written by the maintainers alongside th
 Scripts/build.sh && .build/manual/debug/justsay-eval     # or: swift run justsay-eval
 ```
 
+To score Apple's on-device model (Apple Intelligence must be on; nothing to download):
+
+```sh
+.build/manual/debug/justsay-eval --planner apple
+```
+
+### Results so far
+
+| Date | Setup | Correct | Wrong (all stopped by the intent check) | Planner p50 / p90 |
+| --- | --- | --- | --- | --- |
+| 2026-12-22 | Fast path + Apple on-device model, M4 16 GB, macOS 27.2.1, 77 seed cases | 75 (97.4%) | 2 | 825 / 1,014 ms |
+
+These are seed cases written by the maintainers, so treat the number as a sanity check, not a benchmark.
+
 To score a local model, start a llama.cpp server and point the eval at it. The fast path runs first and the model gets what it defers; `--planner-only` sends every case to the model:
 
 ```sh
@@ -34,7 +48,9 @@ One JSON object per line. Lines starting with `//` are comments.
 | `id` | Unique. Prefix by kind: `g-` grammar, `n-` speech-recognition noise, `p-` needs the planner, `x-` must not act. |
 | `utterance` | What the speech recognizer produced, slips included. |
 | `screen` | Labels of the clickable elements, numbered from 1 in order, like the overlay. |
+| `menu` | The front app's menu commands as `Menu › Item`, numbered from 1001. Optional; only the planner sees them. |
 | `apps` | Installed apps the utterance may name. Optional. |
+| `also` | Other answers that are just as right. Optional. |
 | `expect` | The correct action, below. |
 | `tags` | `grammar`, `asr-noise`, `planner`, `no-action`, `consequential`, … |
 

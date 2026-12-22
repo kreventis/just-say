@@ -44,6 +44,7 @@ struct EvalTests {
         case "right-click": return Int(words[1]).map { .rightClick(.number($0)) }
         case "type": return .type(words[1])
         case "open": return .openApp(words[1])
+        case "window": return WindowAction(rawValue: words[1]).map(Command.window)
         case "press":
             return CommandGrammar.parseChord(words[1].split(separator: "+").map(String.init)).map(Command.press)
         default: return nil
@@ -61,7 +62,7 @@ struct EvalTests {
             }
             let target = command.target.flatMap { target -> UIElementInfo? in
                 guard case .number(let id) = target else { return nil }
-                return testCase.elements.first { $0.id == id }
+                return (testCase.elements + testCase.menuItems).first { $0.id == id }
             }
             #expect(IntentCheck.isImplied(command, by: testCase.utterance, target: target),
                     "\(testCase.id) would ask for confirmation")
