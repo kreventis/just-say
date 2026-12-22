@@ -35,7 +35,7 @@ Nothing you say, type or see ever leaves your Mac.
 
 If Just Say isn't sure it heard you right, it asks before typing or clicking anything. Speech is recognized on your Mac only; Just Say refuses to listen rather than fall back to a server.
 
-**Anything else** (“make this bold”, “export this as a PDF”, “create a new folder”, “reply to this”) goes to Apple's on-device model when Apple Intelligence is on. It reads the window and the app's menus, picks one action, and Just Say asks first whenever the action doesn't clearly follow from what you said. Nothing is downloaded and nothing leaves your Mac.
+**Anything else** (“make this bold”, “export this as a PDF”, “create a new folder”, “reply to this”) goes to Apple's on-device model when Apple Intelligence is on. It reads the window and the app's menus and works step by step, looking at the screen again after each action, up to 8 steps. Just Say asks first whenever an action doesn't clearly follow from what you said, and before anything that sends, deletes or pays. Nothing is downloaded and nothing leaves your Mac.
 
 **⌃⌥N** toggles the numbers. **⌃⌥Esc** is the panic button: it cancels everything and pauses Just Say until you resume.
 

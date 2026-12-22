@@ -21,6 +21,7 @@ To score Apple's on-device model (Apple Intelligence must be on; nothing to down
 | Date | Setup | Correct | Wrong (all stopped by the intent check) | Planner p50 / p90 |
 | --- | --- | --- | --- | --- |
 | 2026-12-22 | Fast path + Apple on-device model, M4 16 GB, macOS 27.2.1, 77 seed cases | 75 (97.4%) | 2 | 825 / 1,014 ms |
+| 2026-12-22 | Same, plus 12 multi-step cases (89 total) | 81 (91.0%); multi-step 7/12 | 7 (3 stopped by the intent check, the rest harmless or confirmed by the risk policy) | 796 / 945 ms |
 
 These are seed cases written by the maintainers, so treat the number as a sanity check, not a benchmark.
 
@@ -51,6 +52,7 @@ One JSON object per line. Lines starting with `//` are comments.
 | `menu` | The front app's menu commands as `Menu › Item`, numbered from 1001. Optional; only the planner sees them. |
 | `apps` | Installed apps the utterance may name. Optional. |
 | `also` | Other answers that are just as right. Optional. |
+| `history` | Steps already taken in a multi-step request (`Clicked “New Message”`, `Typed “sam”`). Optional; such cases go straight to the planner. |
 | `expect` | The correct action, below. |
 | `tags` | `grammar`, `asr-noise`, `planner`, `no-action`, `consequential`, … |
 

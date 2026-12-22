@@ -15,6 +15,8 @@ public struct EvalCase: Codable, Sendable, Equatable {
     /// Installed apps the utterance may refer to.
     public var apps: [String]?
     public var expect: String
+    /// Steps already taken in a multi-step request, as `Command.summary` lines. Optional.
+    public var history: [String]?
     /// Other answers that are just as right, e.g. clicking a "New Tab" button instead of ⌘T.
     public var also: [String]?
     /// Free-form, e.g. "grammar", "asr-noise", "planner", "consequential".

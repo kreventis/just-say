@@ -28,6 +28,8 @@ final class AppModel: ObservableObject {
         var menus: MenuSnapshot? = nil
         /// The planner's answer, when it proposed this action.
         var detail: String? = nil
+        /// Runs after the action, when it is one step of a multi-step request.
+        var then: (@MainActor () -> Void)? = nil
     }
 
     @Published private(set) var status: Status = .idle
@@ -223,8 +225,11 @@ final class AppModel: ObservableObject {
     ///   - snapshot: the screen the command refers to; captured now if nil.
     ///   - planned: the planner's raw answer when the command came from the planner.
     ///   - menus: menu commands the planner was offered; only planned commands may use them.
+    ///   - step: which step of a multi-step request this is (1 for everything else).
+    ///   - then: runs after the action succeeds, to take the next step.
     private func run(_ command: Command, utterance: String, speechConfidence: Double??,
-                     snapshot pinned: ScreenSnapshot?, menus: MenuSnapshot?, planned: String?) -> Bool {
+                     snapshot pinned: ScreenSnapshot?, menus: MenuSnapshot?, planned: String?,
+                     step: Int = 1, previous: Command? = nil, then: (@MainActor () -> Void)? = nil) -> Bool {
         guard !isPaused else {
             status = .refused("Just Say is paused. Resume it from the menu bar to continue.")
             record(utterance, command, nil, .paused)
@@ -259,11 +264,12 @@ final class AppModel: ObservableObject {
 
         var decision = policy.evaluate(command, target: target, focused: snapshot?.focused,
                                        frontmostBundleID: snapshot?.bundleID)
-        if let speechConfidence {
+        if let speechConfidence, step == 1 {
             decision = policy.gateSpeech(decision, heard: utterance, confidence: speechConfidence)
         }
         if planned != nil {
-            decision = policy.gatePlanned(decision, command: command, utterance: utterance, target: target)
+            decision = policy.gatePlanned(decision, command: command, utterance: utterance, target: target,
+                                          step: step, previous: previous)
         }
         switch decision {
         case .deny(let reason):
@@ -272,70 +278,141 @@ final class AppModel: ObservableObject {
             return false
         case .confirm(let reason):
             pending = PendingAction(utterance: utterance, command: command, target: target, snapshot: snapshot,
-                                    menus: menus, detail: planned)
-            status = .needsConfirmation("\(reason) \(command.summary)?")
+                                    menus: menus, detail: planned, then: then)
+            status = .needsConfirmation("\(step > 1 ? "Step \(step): " : "")\(reason) \(command.summary)?")
             if let target { overlay.show([target], highlighting: [target.id]) }
             return false
         case .allow:
             perform(command, target: target, snapshot: snapshot, menus: menus, utterance: utterance,
-                    decision: decision, detail: planned)
+                    decision: decision, detail: planned, then: then)
             return true
         }
     }
 
     // MARK: - Planner
 
-    /// Asks the local planner what an unrecognised request means. The answer is resolved
-    /// against the snapshot the prompt described, never a newer one, and dropped if anything
-    /// newer happened in the meantime (another command, a cancel, a pause).
+    /// How long to let the app react to a step before looking at the screen again.
+    private static let settleTime: Duration = .milliseconds(600)
+
+    /// Hands a request the built-in commands don't cover to the planner, which carries it out
+    /// one step at a time: look at the screen, take one action, look again.
     private func startPlanning(_ utterance: String, speechConfidence: Double??, using planner: any PlannerBackend) {
         let pinned = snapshot ?? ScreenSnapshot.captureFrontmost()
+        planStep(TaskSession(utterance: utterance), speechConfidence: speechConfidence, using: planner, screen: pinned)
+    }
+
+    /// Asks the planner for the next step. Its answer is resolved against the screen the prompt
+    /// described, never a newer one, and dropped if anything newer happened in the meantime
+    /// (another command, a cancel, a pause, the talk key).
+    private func planStep(_ session: TaskSession, speechConfidence: Double??, using planner: any PlannerBackend,
+                          screen pinned: ScreenSnapshot?) {
+        if let ending = session.checkBeforePlanning(bundleID: pinned?.bundleID) {
+            endTask(session, ending, detail: nil)
+            return
+        }
         snapshot = pinned
         let menus = pinned.map { MenuSnapshot.capture(processID: $0.processID) }
         let menuItems = menus?.items ?? []
         planGeneration += 1
         let generation = planGeneration
-        status = .thinking("Working out “\(utterance)”…")
+        status = .thinking(session.steps.isEmpty
+            ? "Working out “\(session.utterance)”…"
+            : "Step \(session.stepNumber): working out what’s next…")
 
         let elements = pinned?.elements ?? []
         let appName = pinned?.appName
+        let history = session.history
         planTask = Task { @MainActor [weak self] in
             let result: Result<PlannerRunner.Result, Error>
             do {
-                result = .success(try await PlannerRunner.plan(utterance, elements: elements, menuItems: menuItems,
-                                                               appName: appName, using: planner, timeout: .seconds(5)))
+                result = .success(try await PlannerRunner.plan(session.utterance, elements: elements, menuItems: menuItems,
+                                                               appName: appName, history: history, using: planner,
+                                                               timeout: .seconds(6)))
             } catch {
                 result = .failure(error)
             }
             guard let self, !Task.isCancelled, generation == self.planGeneration else { return }
             self.planTask = nil
-            self.finishPlanning(utterance, result: result, speechConfidence: speechConfidence, snapshot: pinned, menus: menus)
+            self.finishStep(session, result: result, speechConfidence: speechConfidence, using: planner,
+                            screen: pinned, menus: menus)
         }
     }
 
-    private func finishPlanning(_ utterance: String, result: Result<PlannerRunner.Result, Error>,
-                                speechConfidence: Double??, snapshot pinned: ScreenSnapshot?, menus: MenuSnapshot?) {
+    private func finishStep(_ session: TaskSession, result: Result<PlannerRunner.Result, Error>,
+                            speechConfidence: Double??, using planner: any PlannerBackend,
+                            screen pinned: ScreenSnapshot?, menus: MenuSnapshot?) {
+        let plan: PlannerRunner.Result
         switch result {
         case .failure(let error):
-            status = .failed("The on-device model didn’t answer: \(error.localizedDescription)")
-            record(utterance, nil, nil, .failed, detail: "planner error: \(error.localizedDescription)")
+            let prefix = session.steps.isEmpty ? "" : "Stopped after \(session.steps.count) step\(session.steps.count == 1 ? "" : "s"). "
+            status = .failed("\(prefix)The on-device model didn’t answer: \(error.localizedDescription)")
+            record(session.utterance, nil, nil, .failed, detail: "planner error: \(error.localizedDescription)")
             requestAttention()
-        case .success(let plan):
-            let detail = "planner \(Int(plan.latency / .milliseconds(1))) ms: \(plan.raw.prefix(200))"
-            switch plan.outcome {
-            case .none, .invalid:
-                status = .notUnderstood("Heard “\(utterance)”, but Just Say couldn’t find a way to do that here.")
-                record(utterance, nil, nil, .notUnderstood, detail: detail)
+            return
+        case .success(let success):
+            plan = success
+        }
+
+        let detail = "step \(session.stepNumber), planner \(Int(plan.latency / .milliseconds(1))) ms: \(plan.raw.prefix(200))"
+        let screen = TaskSession.fingerprint(pinned?.elements ?? [])
+        let candidates = (pinned?.elements ?? []) + (menus?.items ?? [])
+        func label(of command: Command) -> String? {
+            guard case .number(let id) = command.target else { return nil }
+            return candidates.first { $0.id == id }?.label
+        }
+        let proposedLabel: String? = if case .command(let command) = plan.outcome { label(of: command) } else { nil }
+        switch session.next(plan.outcome, screen: screen, label: proposedLabel) {
+        case .end(let ending):
+            endTask(session, ending, detail: detail)
+        case .act(let command):
+            let step = session.stepNumber
+            let ran = run(command, utterance: session.utterance, speechConfidence: speechConfidence,
+                          snapshot: pinned, menus: menus, planned: detail, step: step, previous: session.previous,
+                          then: { [weak self] in
+                              var next = session
+                              next.didAct(command, label: proposedLabel, screen: screen, bundleID: pinned?.bundleID)
+                              self?.continueTask(next, speechConfidence: speechConfidence, using: planner)
+                          })
+            if ran {
+                toast.show(step == 1 ? command.summary : "Step \(step): \(command.summary)", symbol: "sparkles", tone: .success)
+            } else {
+                // Waiting for a yes, or stopped (refused, target gone); either way the user needs to see it.
                 requestAttention()
-            case .command(let command):
-                let ran = run(command, utterance: utterance, speechConfidence: speechConfidence,
-                              snapshot: pinned, menus: menus, planned: detail)
-                if ran {
-                    toast.show(command.summary, symbol: "sparkles", tone: .success)
-                } else {
-                    requestAttention()
-                }
             }
+        }
+    }
+
+    /// After a step: let the app react, look at the screen again, and plan the next step.
+    private func continueTask(_ session: TaskSession, speechConfidence: Double??, using planner: any PlannerBackend) {
+        let generation = planGeneration
+        status = .thinking("Step \(session.steps.count) done: \(session.steps.last?.summary ?? "")")
+        planTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.settleTime)
+            guard let self, !Task.isCancelled, generation == self.planGeneration, !self.isPaused else { return }
+            self.planStep(session, speechConfidence: speechConfidence, using: planner,
+                          screen: ScreenSnapshot.captureFrontmost())
+        }
+    }
+
+    private func endTask(_ session: TaskSession, _ ending: TaskSession.Ending, detail: String?) {
+        snapshot = nil
+        let steps = session.steps.count
+        switch ending {
+        case .nothingToDo where steps == 0, .invalid where steps == 0:
+            status = .notUnderstood("Heard “\(session.utterance)”, but Just Say couldn’t find a way to do that here.")
+            record(session.utterance, nil, nil, .notUnderstood, detail: detail)
+            requestAttention()
+        case .finished, .nothingToDo:
+            if steps > 1 {
+                status = .done("Done in \(steps) steps: \(session.history.joined(separator: " → "))")
+                toast.show("Done in \(steps) steps", symbol: "checkmark.circle.fill", tone: .success)
+            } else if case .thinking = status {
+                status = .done("Done: \(session.history.first ?? "nothing to do").")
+            }
+        default:
+            status = .failed("\(ending.message)\(steps > 0 ? " Finished \(steps) step\(steps == 1 ? "" : "s") first." : "")")
+            record(session.utterance, nil, nil, .failed, detail: [ending.message, detail].compactMap { $0 }.joined(separator: " · "))
+            requestAttention()
         }
     }
 
@@ -367,7 +444,7 @@ final class AppModel: ObservableObject {
         pending = nil
         perform(action.command, target: action.target, snapshot: action.snapshot, menus: action.menus,
                 utterance: action.utterance, decision: .confirm(reason: "confirmed"), confirmed: true,
-                detail: action.detail)
+                detail: action.detail, then: action.then)
     }
 
     // MARK: - Global controls
@@ -432,11 +509,13 @@ final class AppModel: ObservableObject {
 
     private func perform(_ command: Command, target: UIElementInfo?, snapshot: ScreenSnapshot?,
                          menus: MenuSnapshot? = nil, utterance: String, decision: PolicyDecision, confirmed: Bool = false,
-                         detail: String? = nil) {
+                         detail: String? = nil, then: (@MainActor () -> Void)? = nil) {
         hideCommandBar()
         overlay.hide()
         numbersVisible = false
         self.snapshot = nil
+        // A newer command, a cancel or the talk key in the meantime ends a multi-step request.
+        let generation = planGeneration
 
         Task { @MainActor in
             // Let focus return to the target app before sending input.
@@ -446,6 +525,7 @@ final class AppModel: ObservableObject {
                 status = .done(message)
                 record(utterance, command, decision, confirmed ? .confirmed : .done, target: target, app: snapshot?.appName,
                        detail: detail)
+                if let then, generation == planGeneration, !isPaused { then() }
             } catch {
                 status = .failed(error.localizedDescription)
                 toast.show(error.localizedDescription, symbol: "exclamationmark.triangle.fill", tone: .warning)

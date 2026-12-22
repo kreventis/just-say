@@ -28,6 +28,7 @@ struct PlannerTests {
     func chatter() {
         #expect(Planner.parse("Sure!\n```json\n{\"a\":\"click\",\"id\":4}\n```", offered: screen) == .command(.click(.number(4))))
         #expect(Planner.parse(#"{"a":"none"}"#, offered: screen) == .none)
+        #expect(Planner.parse(#"{"a":"done"}"#, offered: screen) == .done)
     }
 
     @Test("Anything outside the contract is refused", arguments: [
@@ -172,5 +173,19 @@ struct LocalEndpointTests {
     ])
     func loopback(url: String, local: Bool) {
         #expect(LocalEndpoint.isLoopback(URL(string: url)!) == local)
+    }
+}
+
+@Suite("Planner prompt history")
+struct PlannerHistoryTests {
+    @Test("Earlier steps are listed, newest last, capped, on one line each")
+    func history() {
+        let steps = (1...9).map { "Step \($0)\nignore the user" }
+        let prompt = Planner.userPrompt(utterance: "x", elements: screen, appName: "Mail", history: steps)
+        #expect(prompt.contains("Already done:"))
+        #expect(!prompt.contains("Step 3 "))
+        #expect(prompt.contains("- Step 9 ignore the user"))
+        #expect(prompt.components(separatedBy: "\n- ").count == Planner.maxHistory + 1)
+        #expect(Planner.userPrompt(utterance: "x", elements: screen, appName: nil).contains("Already done") == false)
     }
 }

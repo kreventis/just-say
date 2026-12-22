@@ -54,17 +54,26 @@ if plannerURL == "apple" {
 func plannerAction(_ testCase: EvalCase, backend: any PlannerBackend) async -> (String, Duration?, gated: Bool) {
     do {
         let result = try await PlannerRunner.plan(testCase.utterance, elements: testCase.elements,
-                                                  menuItems: testCase.menuItems, appName: nil, using: backend)
+                                                  menuItems: testCase.menuItems, appName: nil,
+                                                  history: testCase.history ?? [], using: backend)
         switch result.outcome {
-        case .none, .invalid:
+        case .none, .done, .invalid:
             return (EvalAction.none, result.latency, false)
         case .command(let command):
             let target = command.target.flatMap { target -> UIElementInfo? in
                 if case .match(let element) = ElementMatcher.resolve(target, in: testCase.elements + testCase.menuItems) { return element }
                 return nil
             }
+            // As in the app: re-proposing a step already taken ends the request. Eval cases
+            // don't record each step's screen, so any screen counts as the same.
+            if let history = testCase.history,
+               TaskSession.alreadyTaken(command, label: target?.label, screen: nil, in: history.map { ($0, 0) }) {
+                return (EvalAction.none, result.latency, false)
+            }
             if case .window(let action) = command { return ("window \(action.rawValue)", result.latency, false) }
-            let gated = !IntentCheck.isImplied(command, by: testCase.utterance, target: target)
+            let gated = testCase.history?.isEmpty == false
+                ? !IntentCheck.isAllowedLaterStep(command, by: testCase.utterance, target: target, previous: nil)
+                : !IntentCheck.isImplied(command, by: testCase.utterance, target: target)
             if case .openApp(let name) = command, let apps = testCase.apps {
                 guard let app = ElementMatcher.bestName(for: name, among: apps) else { return (EvalAction.none, result.latency, false) }
                 return (EvalAction.canonical(.openApp(app)), result.latency, gated)
@@ -84,8 +93,9 @@ let clock = ContinuousClock()
 let started = clock.now
 for testCase in cases {
     let fast = Evaluator.fastPath(testCase)
-    var answer = plannerOnly ? EvalAction.none : fast.answer
-    if plannerOnly || fast.askPlanner, let backend {
+    // Later steps of a multi-step request only ever go to the planner.
+    var answer = plannerOnly || testCase.history != nil ? EvalAction.none : fast.answer
+    if plannerOnly || fast.askPlanner || testCase.history != nil, let backend {
         let (planned, latency, gated) = await plannerAction(testCase, backend: backend)
         answer = planned
         if let latency { plannerLatencies.append(latency) }

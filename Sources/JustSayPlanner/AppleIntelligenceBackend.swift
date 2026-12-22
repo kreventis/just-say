@@ -34,14 +34,18 @@ public struct AppleIntelligenceBackend: PlannerBackend {
 
     public func complete(system: String, user: String, grammar: String) async throws -> String {
         let session = LanguageModelSession(instructions: system)
-        let response = try await session.respond(to: user, schema: Self.schema,
-                                                 options: GenerationOptions(samplingMode: .greedy, temperature: 0))
-        return response.content.jsonString
+        do {
+            let response = try await session.respond(to: user, schema: Self.schema,
+                                                     options: GenerationOptions(samplingMode: .greedy, temperature: 0))
+            return response.content.jsonString
+        } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
+            throw PlannerPromptTooLong()
+        }
     }
 
     private static let schema: GenerationSchema = {
         let verb = DynamicGenerationSchema(name: "Verb", anyOf: [
-            "click", "double_click", "right_click", "type", "press", "scroll", "open", "window", "none",
+            "click", "double_click", "right_click", "type", "press", "scroll", "open", "window", "done", "none",
         ])
         let direction = DynamicGenerationSchema(name: "Direction", anyOf: ["up", "down", "left", "right"])
         let windowAction = DynamicGenerationSchema(name: "WindowAction", anyOf: WindowAction.allCases.map(\.rawValue))
