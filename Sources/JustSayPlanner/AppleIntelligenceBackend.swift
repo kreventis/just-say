@@ -36,12 +36,16 @@ public struct AppleIntelligenceBackend: PlannerBackend {
         let session = LanguageModelSession(instructions: system)
         do {
             let response = try await session.respond(to: user, schema: Self.schema,
-                                                     options: GenerationOptions(samplingMode: .greedy, temperature: 0))
+                                                     options: Self.options)
             return response.content.jsonString
         } catch LanguageModelSession.GenerationError.exceededContextWindowSize {
             throw PlannerPromptTooLong()
         }
     }
+
+    /// Temperature 0 keeps answers repeatable. (The sampling-mode argument was renamed between
+    /// SDKs, from `sampling:` to `samplingMode:`, so it is left out to build with both.)
+    private static let options = GenerationOptions(temperature: 0)
 
     private static let schema: GenerationSchema = {
         let verb = DynamicGenerationSchema(name: "Verb", anyOf: [
